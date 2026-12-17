@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>CronoPro GPS — Mappatura Pista</title>
+
+  <!-- Libreria Mappa Satellitare (Leaflet.js) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: #000;
+      color: #fff;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* BARRA SUPERIORE */
+    .topbar {
+      display: flex;
+      gap: 6px;
+      padding: 8px;
+      background: #111;
+      border-bottom: 1px solid #2b2b2b;
+      align-items: center;
+    }
+    .topbar input {
+      flex: 1;
+      height: 38px;
+      background: #000;
+      border: 1px solid #444;
+      border-radius: 8px;
+      color: #ffeb3b;
+      font-weight: 900;
+      font-size: 13px;
+      padding: 0 10px;
+      text-transform: uppercase;
+    }
+    .btn-mini {
+      height: 38px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 900;
+      font-size: 11px;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .btn-save { background: #00e676; color: #000; }
+    .btn-clear { background: #b71c1c; color: #fff; }
+
+    /* BARRA STATO / ISTRUZIONI */
+    #status-bar {
+      background: #1a1a1a;
+      color: #00e5ff;
+      font-family: monospace;
+      font-size: 12px;
+      font-weight: 900;
+      text-align: center;
+      padding: 6px 8px;
+      text-transform: uppercase;
+      border-bottom: 1px solid #333;
+    }
+
+    /* MAPPA CENTRALE */
+    #map {
+      flex: 1;
+      width: 100%;
+      background: #0a0a0a;
+    }
+
+    /* PANNELLO INFERIORE PORTE (S/F + S1-S8) */
+    .bottom-panel {
+      background: #111;
+      border-top: 1px solid #2b2b2b;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .gates-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .gate-btn {
+      height: 44px;
+      border-radius: 10px;
+      border: 2px solid #333;
+      background: #1c1c1c;
+      color: #aaa;
+      font-weight: 900;
+      font-size: 13px;
+      font-family: monospace;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      touch-action: manipulation;
+    }
+    .gate-btn.active {
+      border-color: #fff;
+      color: #000;
+      background: #00e5ff;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.5);
+    }
+    .gate-btn.done {
+      border-color: #00e676;
+      color: #fff;
+    }
+    .gate-btn.sf-btn.done {
+      background: #00e676;
+      color: #000;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #444;
+    }
+    .gate-btn.done .dot { background: #00e676; }
+    .gate-btn.sf-btn.done .dot { background: #000; }
+
+    /* MODAL ESPORTAZIONE JSON */
+    #json-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.9);
+      z-index: 9999;
+      padding: 16px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+    }
+    #json-output {
+      width: 100%;
+      height: 260px;
+      background: #0d0d0d;
+      color: #00e676;
+      border: 1px solid #333;
+      border-radius: 10px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <input type="text" id="track-name" value="FRANCIACORTA" placeholder="NOME PISTA">
+    <button class="btn-mini btn-clear" onclick="svuotaMappa()"><i class="fa-solid fa-trash"></i></button>
+    <button class="btn-mini btn-save" onclick="salvaEMostraJSON()"><i class="fa-solid fa-floppy-disk"></i> SALVA</button>
+  </div>
+
+  <div id="status-bar">SCEGLI S/F O UNO SPLIT (S1-S8) IN BASSO</div>
+
+  <div id="map"></div>
+
+  <div class="bottom-panel">
+    <div class="gates-grid" id="gates-grid"></div>
+  </div>
+
+  <div id="json-modal">
+    <div style="font-weight:900; color:#ffeb3b; text-transform:uppercase;">Dati Pista Salvati (JSON)</div>
+    <textarea id="json-output" readonly></textarea>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-mini btn-save" style="flex:1;" onclick="copiaJSON()">COPIA JSON</button>
+      <button class="btn-mini btn-clear" style="flex:1;" onclick="document.getElementById('json-modal').style.display='none'">CHIUDI</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Configurazione delle 9 porte (Traguardo + S1-S8)
+    const GATE_DEFS = [
+      { id: 'SF', label: 'S/F', color: '#00e676' },
+      { id: 'S1', label: 'S1',  color: '#00e5ff' },
+      { id: 'S2', label: 'S2',  color: '#ffeb3b' },
+      { id: 'S3', label: 'S3',  color: '#ff9100' },
+      { id: 'S4', label: 'S4',  color: '#e040fb' },
+      { id: 'S5', label: 'S5',  color: '#40c4ff' },
+      { id: 'S6', label: 'S6',  color: '#b2ff59' },
+      { id: 'S7', label: 'S7',  color: '#ff5252' },
+      { id: 'S8', label: 'S8',  color: '#ffd740' }
+    ];
+
+    let activeGateId = null;
+    let firstPoint = null;
+    let tempMarker = null;
+    let savedGates = {}; // { SF: { id, color, p1, p2, layer } }
+
+    // 1. Inizializza la mappa satellitare (centrata su Franciacorta come esempio)
+    const map = L.map('map', { zoomControl: true }).setView([45.5112, 10.0245], 17);
+
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 20,
+      attribution: 'Satellite'
+    }).addTo(map);
+
+    // 2. Crea i pulsanti S/F e S1-S8
+    function renderButtons() {
+      const grid = document.getElementById('gates-grid');
+      grid.innerHTML = '';
+      GATE_DEFS.forEach(g => {
+        const btn = document.createElement('button');
+        const isActive = activeGateId === g.id;
+        const isDone = !!savedGates[g.id];
+        btn.className = 'gate-btn' + (g.id === 'SF' ? ' sf-btn' : '') + (isActive ? ' active' : '') + (isDone ? ' done' : '');
+        btn.innerHTML = `<span class="dot"></span>${g.label}`;
+        btn.onclick = () => selezionaPorta(g.id);
+        grid.appendChild(btn);
+      });
+    }
+
+    function selezionaPorta(id) {
+      if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
+      firstPoint = null;
+      activeGateId = id;
+      const def = GATE_DEFS.find(g => g.id === id);
+      document.getElementById('status-bar').innerText = `TOCCA 1° PUNTO (BORDO PISTA) PER ${def.label}`;
+      renderButtons();
+    }
+
+    // 3. Gestione tocchi sulla mappa per tracciare il segmento p1 -> p2
+    map.on('click', (e) => {
+      if (!activeGateId) return;
+      const def = GATE_DEFS.find(g => g.id === activeGateId);
+      const latlng = { lat: Number(e.latlng.lat.toFixed(6)), lng: Number(e.latlng.lng.toFixed(6)) };
+
+      if (!firstPoint) {
+        firstPoint = latlng;
+        tempMarker = L.circleMarker([latlng.lat, latlng.lng], {
+          radius: 6, color: '#fff', fillColor: def.color, fillOpacity: 1
+        }).addTo(map);
+        document.getElementById('status-bar').innerText = `TOCCA 2° PUNTO (BORDO OPPOSTO) PER ${def.label}`;
+      } else {
+        // Se la porta esisteva già, rimuoviamo la vecchia linea
+        if (savedGates[activeGateId] && savedGates[activeGateId].layer) {
+          map.removeLayer(savedGates[activeGateId].layer);
+        }
+        const line = L.polyline([[firstPoint.lat, firstPoint.lng], [latlng.lat, latlng.lng]], {
+          color: def.color,
+          weight: activeGateId === 'SF' ? 6 : 4,
+          opacity: 0.95
+        }).addTo(map).bindTooltip(def.label, { permanent: true, direction: 'center', className: 'gate-tip' });
+
+        savedGates[activeGateId] = {
+          id: def.id,
+          nome: def.label,
+          colore: def.color,
+          p1: firstPoint,
+          p2: latlng,
+          layer: line
+        };
+
+        if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
+        firstPoint = null;
+        document.getElementById('status-bar').innerText = `${def.label} IMPOSTATO! SCEGLI IL PROSSIMO`;
+        activeGateId = null;
+        salvaInLocale();
+        renderButtons();
+      }
+    });
+
+    function salvaInLocale() {
+      const data = esportaOggettoPista();
+      localStorage.setItem('cronopro_gps_pista', JSON.stringify(data));
+    }
+
+    function esportaOggettoPista() {
+      return {
+        circuito: document.getElementById('track-name').value.trim().toUpperCase() || 'PISTA',
+        porte: GATE_DEFS.filter(g => savedGates[g.id]).map(g => ({
+          id: savedGates[g.id].id,
+          nome: savedGates[g.id].nome,
+          colore: savedGates[g.id].colore,
+          p1: savedGates[g.id].p1,
+          p2: savedGates[g.id].p2
+        }))
+      };
+    }
+
+    function salvaEMostraJSON() {
+      const data = esportaOggettoPista();
+      localStorage.setItem('cronopro_gps_pista', JSON.stringify(data));
+      document.getElementById('json-output').value = JSON.stringify(data, null, 2);
+      document.getElementById('json-modal').style.display = 'flex';
+    }
+
+    function copiaJSON() {
+      const out = document.getElementById('json-output');
+      out.select();
+      document.execCommand('copy');
+      alert('Coordinate copiate!');
+    }
+
+    function svuotaMappa() {
+      if (!confirm('Vuoi cancellare tutte le linee dalla mappa?')) return;
+      Object.values(savedGates).forEach(g => { if (g.layer) map.removeLayer(g.layer); });
+      savedGates = {};
+      if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
+      firstPoint = null;
+      activeGateId = null;
+      localStorage.removeItem('cronopro_gps_pista');
+      document.getElementById('status-bar').innerText = 'MAPPA SVUOTATA. SCEGLI S/F O S1-S8';
+      renderButtons();
+    }
+
+    // Ricarica le porte salvate al riavvio
+    function caricaDaLocale() {
+      try {
+        const raw = localStorage.getItem('cronopro_gps_pista');
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (data.circuito) document.getElementById('track-name').value = data.circuito;
+        (data.porte || []).forEach(p => {
+          const line = L.polyline([[p.p1.lat, p.p1.lng], [p.p2.lat, p.p2.lng]], {
+            color: p.colore,
+            weight: p.id === 'SF' ? 6 : 4,
+            opacity: 0.95
+          }).addTo(map).bindTooltip(p.nome, { permanent: true, direction: 'center' });
+          savedGates[p.id] = { ...p, layer: line };
+        });
+      } catch (e) {}
+    }
+
+    caricaDaLocale();
+    renderButtons();
+  </script>
+</body>
+</html>
