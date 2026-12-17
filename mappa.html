@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>CronoPro GPS — Mappatura Pista</title>
+  <title>CronoPro GPS — Mappatura & Simulatore</title>
 
-  <!-- Libreria Mappa Satellitare (Leaflet.js) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
@@ -43,21 +42,28 @@
       font-size: 13px;
       padding: 0 10px;
       text-transform: uppercase;
+      min-width: 90px;
     }
     .btn-mini {
       height: 38px;
-      padding: 0 12px;
+      padding: 0 10px;
       border: none;
       border-radius: 8px;
       font-weight: 900;
       font-size: 11px;
       text-transform: uppercase;
       cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      touch-action: manipulation;
     }
+    .btn-sim { background: #2979ff; color: #fff; }
+    .btn-sim.running { background: #ff1744; }
     .btn-save { background: #00e676; color: #000; }
     .btn-clear { background: #b71c1c; color: #fff; }
 
-    /* BARRA STATO / ISTRUZIONI */
+    /* BARRA STATO / TELEMETRIA LIVE SIMULAZIONE */
     #status-bar {
       background: #1a1a1a;
       color: #00e5ff;
@@ -68,6 +74,34 @@
       padding: 6px 8px;
       text-transform: uppercase;
       border-bottom: 1px solid #333;
+      min-height: 28px;
+    }
+
+    /* RIEPILOGO SPLIT LIVE */
+    #live-splits-bar {
+      display: flex;
+      gap: 4px;
+      padding: 4px 8px;
+      background: #0a0a0a;
+      border-bottom: 1px solid #222;
+      overflow-x: auto;
+      font-family: monospace;
+      font-size: 11px;
+      font-weight: 900;
+      min-height: 28px;
+      align-items: center;
+    }
+    .split-chip {
+      background: #1c1c1c;
+      border: 1px solid #333;
+      border-radius: 6px;
+      padding: 2px 6px;
+      white-space: nowrap;
+      color: #888;
+    }
+    .split-chip.hit {
+      color: #000;
+      border-color: transparent;
     }
 
     /* MAPPA CENTRALE */
@@ -159,11 +193,13 @@
 
   <div class="topbar">
     <input type="text" id="track-name" value="FRANCIACORTA" placeholder="NOME PISTA">
+    <button class="btn-mini btn-sim" id="sim-btn" onclick="toggleSimulazione()"><i class="fa-solid fa-play"></i> SIMULA</button>
     <button class="btn-mini btn-clear" onclick="svuotaMappa()"><i class="fa-solid fa-trash"></i></button>
-    <button class="btn-mini btn-save" onclick="salvaEMostraJSON()"><i class="fa-solid fa-floppy-disk"></i> SALVA</button>
+    <button class="btn-mini btn-save" onclick="salvaEMostraJSON()"><i class="fa-solid fa-floppy-disk"></i></button>
   </div>
 
-  <div id="status-bar">SCEGLI S/F O UNO SPLIT (S1-S8) IN BASSO</div>
+  <div id="status-bar">PRONTO — PREMI "SIMULA" PER TESTARE IL TAGLIO DELLE LINEE (25 HZ)</div>
+  <div id="live-splits-bar"></div>
 
   <div id="map"></div>
 
@@ -175,14 +211,13 @@
     <div style="font-weight:900; color:#ffeb3b; text-transform:uppercase;">Dati Pista Salvati (JSON)</div>
     <textarea id="json-output" readonly></textarea>
     <div style="display:flex; gap:8px;">
-      <button class="btn-mini btn-save" style="flex:1;" onclick="copiaJSON()">COPIA JSON</button>
-      <button class="btn-mini btn-clear" style="flex:1;" onclick="document.getElementById('json-modal').style.display='none'">CHIUDI</button>
+      <button class="btn-mini btn-save" style="flex:1; justify-content:center;" onclick="copiaJSON()">COPIA JSON</button>
+      <button class="btn-mini btn-clear" style="flex:1; justify-content:center;" onclick="document.getElementById('json-modal').style.display='none'">CHIUDI</button>
     </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    // Configurazione delle 9 porte (Traguardo + S1-S8)
     const GATE_DEFS = [
       { id: 'SF', label: 'S/F', color: '#00e676' },
       { id: 'S1', label: 'S1',  color: '#00e5ff' },
@@ -195,20 +230,206 @@
       { id: 'S8', label: 'S8',  color: '#ffd740' }
     ];
 
+    // Coordinate pre-caricate della tua mappa di Franciacorta
+    const DEFAULT_FRANCIACORTA = {
+      circuito: "FRANCIACORTA",
+      porte: [
+        { id: "SF", nome: "S/F", colore: "#00e676", p1: { lat: 45.515309, lng: 10.002966 }, p2: { lat: 45.515207, lng: 10.002961 } },
+        { id: "S1", nome: "S1",  colore: "#00e5ff", p1: { lat: 45.515917, lng: 10.003379 }, p2: { lat: 45.515823, lng: 10.003508 } },
+        { id: "S2", nome: "S2",  colore: "#ffeb3b", p1: { lat: 45.516695, lng: 10.004312 }, p2: { lat: 45.516593, lng: 10.004414 } },
+        { id: "S3", nome: "S3",  colore: "#ff9100", p1: { lat: 45.516443, lng: 10.004956 }, p2: { lat: 45.516338, lng: 10.004935 } },
+        { id: "S4", nome: "S4",  colore: "#e040fb", p1: { lat: 45.515842, lng: 10.004350 }, p2: { lat: 45.515808, lng: 10.004468 } },
+        { id: "S5", nome: "S5",  colore: "#40c4ff", p1: { lat: 45.515555, lng: 10.005417 }, p2: { lat: 45.515541, lng: 10.005557 } },
+        { id: "S6", nome: "S6",  colore: "#b2ff59", p1: { lat: 45.515652, lng: 10.005069 }, p2: { lat: 45.515618, lng: 10.005168 } },
+        { id: "S7", nome: "S7",  colore: "#ff5252", p1: { lat: 45.515570, lng: 10.004581 }, p2: { lat: 45.515545, lng: 10.004685 } }
+      ]
+    };
+
     let activeGateId = null;
     let firstPoint = null;
     let tempMarker = null;
-    let savedGates = {}; // { SF: { id, color, p1, p2, layer } }
+    let savedGates = {};
 
-    // 1. Inizializza la mappa satellitare (centrata su Franciacorta come esempio)
-    const map = L.map('map', { zoomControl: true }).setView([45.5112, 10.0245], 17);
+    // Stato simulatore GPS
+    let simTimer = null;
+    let kartMarker = null;
+    let kartTrail = null;
+
+    // 1. Inizializza mappa satellitare centrata esattamente sul tuo Franciacorta
+    const map = L.map('map', { zoomControl: true }).setView([45.5159, 10.0042], 18);
 
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 20,
       attribution: 'Satellite'
     }).addTo(map);
 
-    // 2. Crea i pulsanti S/F e S1-S8
+    // =========================================================================
+    // 🧮 MOTORE MATEMATICO: INTERSEZIONE SEGMENTO GPS <-> PORTA VIRTUALE
+    // =========================================================================
+    // Restituisce il fattore t (0..1) dell'istante esatto di passaggio, oppure null
+    function checkLineCrossing(a, b, gate) {
+      const x1 = a.lng, y1 = a.lat;
+      const x2 = b.lng, y2 = b.lat;
+      const x3 = gate.p1.lng, y3 = gate.p1.lat;
+      const x4 = gate.p2.lng, y4 = gate.p2.lat;
+
+      const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      if (Math.abs(denom) < 1e-12) return null; // Segmenti paralleli
+
+      const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+      const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+
+      // Se t è tra 0 e 1 e u è tra 0 e 1, il kart ha tagliato la linea!
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+        return t;
+      }
+      return null;
+    }
+
+    function msToTime(s) {
+      const tot = Math.max(0, Math.round(s));
+      const ms = tot % 1000;
+      const secs = Math.floor(tot / 1000) % 60;
+      const mins = Math.floor(tot / 60000);
+      return (mins < 10 ? '0' : '') + mins + ':' +
+             (secs < 10 ? '0' : '') + secs + '.' +
+             (ms < 100 ? (ms < 10 ? '00' : '0') : '') + ms;
+    }
+
+    // =========================================================================
+    // 🏎️ SIMULATORE GIRO A 25 HZ (1 campione ogni 40 ms)
+    // =========================================================================
+    function renderLiveSplitsBar(hits) {
+      const bar = document.getElementById('live-splits-bar');
+      const ordered = GATE_DEFS.filter(g => savedGates[g.id]);
+      bar.innerHTML = ordered.map(g => {
+        const hitTime = hits[g.id];
+        if (hitTime !== undefined) {
+          return `<span class="split-chip hit" style="background:${g.color};">${g.label}: ${msToTime(hitTime)}</span>`;
+        }
+        return `<span class="split-chip">${g.label}: --</span>`;
+      }).join('');
+    }
+
+    function toggleSimulazione() {
+      const btn = document.getElementById('sim-btn');
+      if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+        btn.classList.remove('running');
+        btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA';
+        document.getElementById('status-bar').innerText = 'SIMULAZIONE FERMATA';
+        return;
+      }
+
+      const orderedGates = GATE_DEFS.filter(g => savedGates[g.id]).map(g => savedGates[g.id]);
+      if (orderedGates.length < 2) {
+        return alert('Traccia almeno S/F e uno split prima di simulare!');
+      }
+
+      // Costruisce i centri di ogni porta + un punto appena prima di S/F per testare il taglio
+      const centers = orderedGates.map(g => ({
+        lat: (g.p1.lat + g.p2.lat) / 2,
+        lng: (g.p1.lng + g.p2.lng) / 2
+      }));
+      const path = [...centers, centers[0]];
+
+      // Genera campioni finti a 25 Hz (ogni 40 ms)
+      const samples = [];
+      const dtMs = 40;
+      let simTime = 0;
+      const stepsPerLeg = 140; // ~5.6 secondi per settore (giro simulato realistico)
+
+      for (let i = 0; i < path.length - 1; i++) {
+        const pA = path[i];
+        const pB = path[i + 1];
+        // Allunga leggermente il primo e l'ultimo segmento così taglia bene S/F
+        const startRatio = (i === 0) ? -0.05 : 0;
+        const endRatio = (i === path.length - 2) ? 1.05 : 1;
+        for (let s = 0; s < stepsPerLeg; s++) {
+          const frac = startRatio + (s / stepsPerLeg) * (endRatio - startRatio);
+          samples.push({
+            lat: pA.lat + (pB.lat - pA.lat) * frac,
+            lng: pA.lng + (pB.lng - pA.lng) * frac,
+            t: simTime
+          });
+          simTime += dtMs;
+        }
+      }
+
+      if (kartMarker) map.removeLayer(kartMarker);
+      if (kartTrail) map.removeLayer(kartTrail);
+      kartMarker = L.circleMarker([samples[0].lat, samples[0].lng], {
+        radius: 7, color: '#fff', weight: 2, fillColor: '#ff1744', fillOpacity: 1
+      }).addTo(map);
+      kartTrail = L.polyline([], { color: '#ff1744', weight: 2, opacity: 0.7, dashArray: '4 4' }).addTo(map);
+
+      btn.classList.add('running');
+      btn.innerHTML = '<i class="fa-solid fa-stop"></i> STOP';
+
+      let idx = 1;
+      let lapStartMs = null;
+      let lastSplitMs = null;
+      let hits = {};
+      const lastHitGate = {};
+      renderLiveSplitsBar(hits);
+      document.getElementById('status-bar').innerText = 'SIMULAZIONE 25 HZ IN CORSO...';
+
+      simTimer = setInterval(() => {
+        if (idx >= samples.length) {
+          clearInterval(simTimer);
+          simTimer = null;
+          btn.classList.remove('running');
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA';
+          return;
+        }
+
+        const prev = samples[idx - 1];
+        const curr = samples[idx];
+        kartMarker.setLatLng([curr.lat, curr.lng]);
+        kartTrail.addLatLng([curr.lat, curr.lng]);
+
+        // Controlla il taglio di tutte le porte virtuali
+        orderedGates.forEach(gate => {
+          const frac = checkLineCrossing(prev, curr, gate);
+          if (frac !== null) {
+            const crossTimeMs = prev.t + frac * (curr.t - prev.t);
+            // Anti-rimbalzo: ignora doppio taglio sulla stessa porta entro 2 secondi
+            if (lastHitGate[gate.id] !== undefined && (crossTimeMs - lastHitGate[gate.id]) < 2000) {
+              return;
+            }
+            lastHitGate[gate.id] = crossTimeMs;
+
+            if (gate.id === 'SF') {
+              if (lapStartMs === null) {
+                lapStartMs = crossTimeMs;
+                lastSplitMs = crossTimeMs;
+                hits['SF'] = 0;
+                document.getElementById('status-bar').innerText = 'PARTENZA! TAGLIATO S/F';
+              } else {
+                const lapDur = crossTimeMs - lapStartMs;
+                hits['SF'] = lapDur;
+                document.getElementById('status-bar').innerText = `LAP COMPLETATO: ${msToTime(lapDur)} (25 HZ)`;
+                lapStartMs = crossTimeMs;
+                lastSplitMs = crossTimeMs;
+              }
+            } else if (lapStartMs !== null) {
+              const splitDur = crossTimeMs - lastSplitMs;
+              lastSplitMs = crossTimeMs;
+              hits[gate.id] = splitDur;
+              document.getElementById('status-bar').innerText = `${gate.nome}: ${msToTime(splitDur)} • TOT: ${msToTime(crossTimeMs - lapStartMs)}`;
+            }
+            renderLiveSplitsBar(hits);
+          }
+        });
+
+        idx++;
+      }, 20); // Riproduzione fluida (2x più veloce del tempo reale)
+    }
+
+    // =========================================================================
+    // 🗺️ INTERFACCIA MAPPATURA
+    // =========================================================================
     function renderButtons() {
       const grid = document.getElementById('gates-grid');
       grid.innerHTML = '';
@@ -232,7 +453,6 @@
       renderButtons();
     }
 
-    // 3. Gestione tocchi sulla mappa per tracciare il segmento p1 -> p2
     map.on('click', (e) => {
       if (!activeGateId) return;
       const def = GATE_DEFS.find(g => g.id === activeGateId);
@@ -245,7 +465,6 @@
         }).addTo(map);
         document.getElementById('status-bar').innerText = `TOCCA 2° PUNTO (BORDO OPPOSTO) PER ${def.label}`;
       } else {
-        // Se la porta esisteva già, rimuoviamo la vecchia linea
         if (savedGates[activeGateId] && savedGates[activeGateId].layer) {
           map.removeLayer(savedGates[activeGateId].layer);
         }
@@ -253,7 +472,7 @@
           color: def.color,
           weight: activeGateId === 'SF' ? 6 : 4,
           opacity: 0.95
-        }).addTo(map).bindTooltip(def.label, { permanent: true, direction: 'center', className: 'gate-tip' });
+        }).addTo(map).bindTooltip(def.label, { permanent: true, direction: 'center' });
 
         savedGates[activeGateId] = {
           id: def.id,
@@ -266,10 +485,11 @@
 
         if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
         firstPoint = null;
-        document.getElementById('status-bar').innerText = `${def.label} IMPOSTATO! SCEGLI IL PROSSIMO`;
+        document.getElementById('status-bar').innerText = `${def.label} IMPOSTATO!`;
         activeGateId = null;
         salvaInLocale();
         renderButtons();
+        renderLiveSplitsBar({});
       }
     });
 
@@ -315,28 +535,39 @@
       localStorage.removeItem('cronopro_gps_pista');
       document.getElementById('status-bar').innerText = 'MAPPA SVUOTATA. SCEGLI S/F O S1-S8';
       renderButtons();
+      renderLiveSplitsBar({});
     }
 
-    // Ricarica le porte salvate al riavvio
+    function caricaPorteDaOggetto(data) {
+      if (data.circuito) document.getElementById('track-name').value = data.circuito;
+      (data.porte || []).forEach(p => {
+        const line = L.polyline([[p.p1.lat, p.p1.lng], [p.p2.lat, p.p2.lng]], {
+          color: p.colore,
+          weight: p.id === 'SF' ? 6 : 4,
+          opacity: 0.95
+        }).addTo(map).bindTooltip(p.nome, { permanent: true, direction: 'center' });
+        savedGates[p.id] = { ...p, layer: line };
+      });
+    }
+
     function caricaDaLocale() {
       try {
         const raw = localStorage.getItem('cronopro_gps_pista');
-        if (!raw) return;
-        const data = JSON.parse(raw);
-        if (data.circuito) document.getElementById('track-name').value = data.circuito;
-        (data.porte || []).forEach(p => {
-          const line = L.polyline([[p.p1.lat, p.p1.lng], [p.p2.lat, p.p2.lng]], {
-            color: p.colore,
-            weight: p.id === 'SF' ? 6 : 4,
-            opacity: 0.95
-          }).addTo(map).bindTooltip(p.nome, { permanent: true, direction: 'center' });
-          savedGates[p.id] = { ...p, layer: line };
-        });
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.porte && parsed.porte.length > 0) {
+            caricaPorteDaOggetto(parsed);
+            return;
+          }
+        }
       } catch (e) {}
+      // Se non c'è nulla in memoria, carica il tuo Franciacorta di default
+      caricaPorteDaOggetto(DEFAULT_FRANCIACORTA);
     }
 
     caricaDaLocale();
     renderButtons();
+    renderLiveSplitsBar({});
   </script>
 </body>
 </html>
