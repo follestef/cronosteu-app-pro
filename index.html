@@ -5,12 +5,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>CronoPro</title>
-  <link rel="manifest" href="manifest.json?v=9">
+  <link rel="manifest" href="manifest.json?v=10">
   <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="CronoPro">
-  <link rel="apple-touch-icon" href="icon-512.png?v=9">
+  <link rel="apple-touch-icon" href="icon-512.png?v=10">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     body { font-family: 'Segoe UI', sans-serif; background: #000; color: #fff; margin: 0; padding: 8px 10px; height: 100vh; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
@@ -43,7 +43,7 @@
     .stats-row { display: grid; grid-template-columns: 1fr 1fr; background: #111; border: 1px solid #333; border-radius: 10px; padding: 6px 8px; margin-bottom: 8px; }
     .stat-box { text-align: center; } .stat-label { font-size: 10px; color: #aaa; text-transform: uppercase; } .stat-val { font-size: 17px; font-weight: bold; font-family: monospace; }
     .action-grid, .rival-action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 8px; }
-    .btn { width: 100%; border-radius: 20px; color: #fff; font-weight: 900; text-transform: uppercase; border: none; cursor: pointer; position: relative; }
+   .btn { width: 100%; border-radius: 20px; color: #fff; font-weight: 900; text-transform: uppercase; border: none; cursor: pointer; position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
     .split-btn { height: 112px; font-size: 31px; background: #2979ff; box-shadow: 0 5px 0 #1565c0; }
     .lap-btn { height: 112px; font-size: 42px; background: #d50000; box-shadow: 0 5px 0 #b71c1c; }
     .r-split-giant { height: 112px; font-size: 25px; background: #1976d2; box-shadow: 0 5px 0 #0d47a1; }
@@ -351,7 +351,7 @@
     <button class="btn home-btn" onclick="press('Home')"><i class="fa-solid fa-house"></i> HOME</button> <button class="btn stop-btn" onclick="press('Stop')">STOP</button> <button class="btn reset-btn" onclick="press('Reset')">RESET</button>
   </div>
 
-  <audio id="beep" src="https://actions.google.com/sounds/v1/states/notification.ogg"></audio>
+ 
 
   <script>
     const MASTER_URL = "https://script.google.com/macros/s/AKfycbw2POXGLhrmEgZ0Q8nBW6MC56pudFZNvGsGDwZjmPZovnNkIo0tyCWbcC4V8yCcokBO/exec";
@@ -367,6 +367,42 @@
     let analisiDataset = [];
     let bestDayMs = 0;
     let bestDayFlashTimer = null;
+// 🔊 BEEP NATIVO WEB AUDIO API (FUNZIONA SU IOS/SAFARI E OFFLINE)
+let audioCtx = null;
+
+function playBeep(tipo) {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    if (!audioCtx) {
+      audioCtx = new AudioContextClass();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    // Tono più acuto per LAP, più morbido per SPLIT, standard per gli altri tasti
+    const freq = (tipo === 'Lap1' || tipo === 'RivalLap') ? 1050 : (tipo === 'Split' || tipo === 'RivalSplit' ? 780 : 600);
+    const durata = (tipo === 'Lap1' || tipo === 'RivalLap') ? 0.12 : 0.07;
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+    gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durata);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(audioCtx.currentTime);
+    osc.stop(audioCtx.currentTime + durata);
+  } catch (e) {}
+}
+
 
     function timeStrToMs(str) {
       if (!str) return 0;
@@ -936,7 +972,9 @@
     }
 
     function press(tipo) {
-      const ora = Date.now(); document.getElementById('beep').play();
+     const ora = Date.now();
+playBeep(tipo);
+if (navigator.vibrate) navigator.vibrate(25);
       let nVocaleText = document.getElementById('nota-vocale-testo').value; 
 
       if (tipo === 'Home') {
@@ -1340,13 +1378,9 @@
         return;
       }
 
-      const hasLive = analisiDataset.some(g => g.fonte === "LIVE");
-      const hasArch = analisiDataset.some(g => g.fonte === "ARCHIVIO");
-      if (trigger === 'init') {
-        if (hasLive) fonteSel.value = "LIVE";
-        else if (hasArch) fonteSel.value = "ARCHIVIO";
-        else fonteSel.value = "__ALL__";
-      }
+     if (trigger === 'init') {
+  fonteSel.value = "__ALL__";
+}
       const fonteVal = fonteSel.value;
       const step1 = analisiDataset.filter(g => fonteVal === "__ALL__" || g.fonte === fonteVal);
 
@@ -1780,7 +1814,7 @@
     }
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js?v=9');
+      navigator.serviceWorker.register('sw.js?v=10’);
     }
   </script>
 </body>
