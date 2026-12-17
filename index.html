@@ -1814,7 +1814,9 @@ if (navigator.vibrate) navigator.vibrate(25);
     }
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js?v=10’);
+     if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js?v=10');
+    
     }
   </script>
 </body>
