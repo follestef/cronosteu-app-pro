@@ -111,7 +111,7 @@
       background: #0a0a0a;
     }
 
-    /* PANNELLO INFERIORE PORTE (S/F + S1-S8) */
+    /* PANNELLO INFERIORE PORTE (S/F + S1-S8 + CRONO) */
     .bottom-panel {
       background: #111;
       border-top: 1px solid #2b2b2b;
@@ -266,7 +266,6 @@
     // =========================================================================
     // 🧮 MOTORE MATEMATICO: INTERSEZIONE SEGMENTO GPS <-> PORTA VIRTUALE
     // =========================================================================
-    // Restituisce il fattore t (0..1) dell'istante esatto di passaggio, oppure null
     function checkLineCrossing(a, b, gate) {
       const x1 = a.lng, y1 = a.lat;
       const x2 = b.lng, y2 = b.lat;
@@ -274,12 +273,11 @@
       const x4 = gate.p2.lng, y4 = gate.p2.lat;
 
       const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-      if (Math.abs(denom) < 1e-12) return null; // Segmenti paralleli
+      if (Math.abs(denom) < 1e-12) return null;
 
       const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
       const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
 
-      // Se t è tra 0 e 1 e u è tra 0 e 1, il kart ha tagliato la linea!
       if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
         return t;
       }
@@ -327,23 +325,20 @@
         return alert('Traccia almeno S/F e uno split prima di simulare!');
       }
 
-      // Costruisce i centri di ogni porta + un punto appena prima di S/F per testare il taglio
       const centers = orderedGates.map(g => ({
         lat: (g.p1.lat + g.p2.lat) / 2,
         lng: (g.p1.lng + g.p2.lng) / 2
       }));
       const path = [...centers, centers[0]];
 
-      // Genera campioni finti a 25 Hz (ogni 40 ms)
       const samples = [];
       const dtMs = 40;
       let simTime = 0;
-      const stepsPerLeg = 140; // ~5.6 secondi per settore (giro simulato realistico)
+      const stepsPerLeg = 140;
 
       for (let i = 0; i < path.length - 1; i++) {
         const pA = path[i];
         const pB = path[i + 1];
-        // Allunga leggermente il primo e l'ultimo segmento così taglia bene S/F
         const startRatio = (i === 0) ? -0.05 : 0;
         const endRatio = (i === path.length - 2) ? 1.05 : 1;
         for (let s = 0; s < stepsPerLeg; s++) {
@@ -389,12 +384,10 @@
         kartMarker.setLatLng([curr.lat, curr.lng]);
         kartTrail.addLatLng([curr.lat, curr.lng]);
 
-        // Controlla il taglio di tutte le porte virtuali
         orderedGates.forEach(gate => {
           const frac = checkLineCrossing(prev, curr, gate);
           if (frac !== null) {
             const crossTimeMs = prev.t + frac * (curr.t - prev.t);
-            // Anti-rimbalzo: ignora doppio taglio sulla stessa porta entro 2 secondi
             if (lastHitGate[gate.id] !== undefined && (crossTimeMs - lastHitGate[gate.id]) < 2000) {
               return;
             }
@@ -424,7 +417,7 @@
         });
 
         idx++;
-      }, 20); // Riproduzione fluida (2x più veloce del tempo reale)
+      }, 20);
     }
 
     // =========================================================================
@@ -442,6 +435,17 @@
         btn.onclick = () => selezionaPorta(g.id);
         grid.appendChild(btn);
       });
+
+      // 10° pulsante nel posto vuoto per tornare al Cronometro GPS Live
+      const backBtn = document.createElement('a');
+      backBtn.href = 'crono-gps.html';
+      backBtn.className = 'gate-btn';
+      backBtn.style.textDecoration = 'none';
+      backBtn.style.borderColor = '#2979ff';
+      backBtn.style.color = '#fff';
+      backBtn.style.background = '#102030';
+      backBtn.innerHTML = '<i class="fa-solid fa-stopwatch"></i> CRONO';
+      grid.appendChild(backBtn);
     }
 
     function selezionaPorta(id) {
@@ -561,7 +565,6 @@
           }
         }
       } catch (e) {}
-      // Se non c'è nulla in memoria, carica il tuo Franciacorta di default
       caricaPorteDaOggetto(DEFAULT_FRANCIACORTA);
     }
 
