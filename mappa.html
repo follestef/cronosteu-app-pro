@@ -17,12 +17,13 @@
       background: #000;
       color: #fff;
       height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
     }
 
-    /* BARRA SUPERIORE */
+    /* BARRA SUPERIORE MULTI-PISTA */
     .topbar {
       display: flex;
       gap: 6px;
@@ -31,7 +32,7 @@
       border-bottom: 1px solid #2b2b2b;
       align-items: center;
     }
-    .topbar input {
+    .topbar select {
       flex: 1;
       height: 38px;
       background: #000;
@@ -39,8 +40,8 @@
       border-radius: 8px;
       color: #ffeb3b;
       font-weight: 900;
-      font-size: 13px;
-      padding: 0 10px;
+      font-size: 12px;
+      padding: 0 8px;
       text-transform: uppercase;
       min-width: 90px;
     }
@@ -55,9 +56,10 @@
       cursor: pointer;
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       touch-action: manipulation;
     }
+    .btn-new { background: #333; color: #fff; border: 1px solid #555; }
     .btn-sim { background: #2979ff; color: #fff; }
     .btn-sim.running { background: #ff1744; }
     .btn-save { background: #00e676; color: #000; }
@@ -68,13 +70,13 @@
       background: #1a1a1a;
       color: #00e5ff;
       font-family: monospace;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 900;
       text-align: center;
       padding: 6px 8px;
       text-transform: uppercase;
       border-bottom: 1px solid #333;
-      min-height: 28px;
+      min-height: 26px;
     }
 
     /* RIEPILOGO SPLIT LIVE */
@@ -192,13 +194,14 @@
 <body>
 
   <div class="topbar">
-    <input type="text" id="track-name" value="FRANCIACORTA" placeholder="NOME PISTA">
-    <button class="btn-mini btn-sim" id="sim-btn" onclick="toggleSimulazione()"><i class="fa-solid fa-play"></i> SIMULA</button>
-    <button class="btn-mini btn-clear" onclick="svuotaMappa()"><i class="fa-solid fa-trash"></i></button>
-    <button class="btn-mini btn-save" onclick="salvaEMostraJSON()"><i class="fa-solid fa-floppy-disk"></i></button>
+    <select id="track-select" onchange="cambiaPistaSelezionata()"></select>
+    <button class="btn-mini btn-new" onclick="nuovaPista()" title="Nuova pista"><i class="fa-solid fa-plus"></i></button>
+    <button class="btn-mini btn-sim" id="sim-btn" onclick="toggleSimulazione()"><i class="fa-solid fa-play"></i> SIM</button>
+    <button class="btn-mini btn-clear" onclick="eliminaOSvuotaPista()" title="Elimina pista"><i class="fa-solid fa-trash"></i></button>
+    <button class="btn-mini btn-save" onclick="salvaEMostraJSON()" title="Esporta JSON"><i class="fa-solid fa-floppy-disk"></i></button>
   </div>
 
-  <div id="status-bar">PRONTO — PREMI "SIMULA" PER TESTARE IL TAGLIO DELLE LINEE (25 HZ)</div>
+  <div id="status-bar">PRONTO — SELEZIONA UNA PISTA O CREANE UNA NUOVA (+)</div>
   <div id="live-splits-bar"></div>
 
   <div id="map"></div>
@@ -230,7 +233,9 @@
       { id: 'S8', label: 'S8',  color: '#ffd740' }
     ];
 
-    // Coordinate pre-caricate della tua mappa di Franciacorta
+    const LIBRARY_KEY = 'cronopro_gps_piste';
+    const ACTIVE_KEY = 'cronopro_gps_pista';
+
     const DEFAULT_FRANCIACORTA = {
       circuito: "FRANCIACORTA",
       porte: [
@@ -245,43 +250,33 @@
       ]
     };
 
+    let trackLibrary = {};
+    let currentTrackName = "FRANCIACORTA";
     let activeGateId = null;
     let firstPoint = null;
     let tempMarker = null;
     let savedGates = {};
 
-    // Stato simulatore GPS
     let simTimer = null;
     let kartMarker = null;
     let kartTrail = null;
 
-    // 1. Inizializza mappa satellitare centrata esattamente sul tuo Franciacorta
     const map = L.map('map', { zoomControl: true }).setView([45.5159, 10.0042], 18);
-
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 20,
       attribution: 'Satellite'
     }).addTo(map);
 
-    // =========================================================================
-    // 🧮 MOTORE MATEMATICO: INTERSEZIONE SEGMENTO GPS <-> PORTA VIRTUALE
-    // =========================================================================
     function checkLineCrossing(a, b, gate) {
       const x1 = a.lng, y1 = a.lat;
       const x2 = b.lng, y2 = b.lat;
       const x3 = gate.p1.lng, y3 = gate.p1.lat;
       const x4 = gate.p2.lng, y4 = gate.p2.lat;
-
       const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
       if (Math.abs(denom) < 1e-12) return null;
-
       const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
       const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
-
-      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
-        return t;
-      }
-      return null;
+      return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? t : null;
     }
 
     function msToTime(s) {
@@ -294,9 +289,6 @@
              (ms < 100 ? (ms < 10 ? '00' : '0') : '') + ms;
     }
 
-    // =========================================================================
-    // 🏎️ SIMULATORE GIRO A 25 HZ (1 campione ogni 40 ms)
-    // =========================================================================
     function renderLiveSplitsBar(hits) {
       const bar = document.getElementById('live-splits-bar');
       const ordered = GATE_DEFS.filter(g => savedGates[g.id]);
@@ -315,22 +307,19 @@
         clearInterval(simTimer);
         simTimer = null;
         btn.classList.remove('running');
-        btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA';
+        btn.innerHTML = '<i class="fa-solid fa-play"></i> SIM';
         document.getElementById('status-bar').innerText = 'SIMULAZIONE FERMATA';
         return;
       }
 
       const orderedGates = GATE_DEFS.filter(g => savedGates[g.id]).map(g => savedGates[g.id]);
-      if (orderedGates.length < 2) {
-        return alert('Traccia almeno S/F e uno split prima di simulare!');
-      }
+      if (orderedGates.length < 2) return alert('Traccia almeno S/F e uno split prima di simulare!');
 
       const centers = orderedGates.map(g => ({
         lat: (g.p1.lat + g.p2.lat) / 2,
         lng: (g.p1.lng + g.p2.lng) / 2
       }));
       const path = [...centers, centers[0]];
-
       const samples = [];
       const dtMs = 40;
       let simTime = 0;
@@ -360,7 +349,7 @@
       kartTrail = L.polyline([], { color: '#ff1744', weight: 2, opacity: 0.7, dashArray: '4 4' }).addTo(map);
 
       btn.classList.add('running');
-      btn.innerHTML = '<i class="fa-solid fa-stop"></i> STOP';
+      btn.innerHTML = '<i class="fa-solid fa-stop"></i>';
 
       let idx = 1;
       let lapStartMs = null;
@@ -375,7 +364,7 @@
           clearInterval(simTimer);
           simTimer = null;
           btn.classList.remove('running');
-          btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA';
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> SIM';
           return;
         }
 
@@ -386,43 +375,36 @@
 
         orderedGates.forEach(gate => {
           const frac = checkLineCrossing(prev, curr, gate);
-          if (frac !== null) {
-            const crossTimeMs = prev.t + frac * (curr.t - prev.t);
-            if (lastHitGate[gate.id] !== undefined && (crossTimeMs - lastHitGate[gate.id]) < 2000) {
-              return;
-            }
-            lastHitGate[gate.id] = crossTimeMs;
+          if (frac === null) return;
+          const crossTimeMs = prev.t + frac * (curr.t - prev.t);
+          if (lastHitGate[gate.id] !== undefined && (crossTimeMs - lastHitGate[gate.id]) < 2000) return;
+          lastHitGate[gate.id] = crossTimeMs;
 
-            if (gate.id === 'SF') {
-              if (lapStartMs === null) {
-                lapStartMs = crossTimeMs;
-                lastSplitMs = crossTimeMs;
-                hits['SF'] = 0;
-                document.getElementById('status-bar').innerText = 'PARTENZA! TAGLIATO S/F';
-              } else {
-                const lapDur = crossTimeMs - lapStartMs;
-                hits['SF'] = lapDur;
-                document.getElementById('status-bar').innerText = `LAP COMPLETATO: ${msToTime(lapDur)} (25 HZ)`;
-                lapStartMs = crossTimeMs;
-                lastSplitMs = crossTimeMs;
-              }
-            } else if (lapStartMs !== null) {
-              const splitDur = crossTimeMs - lastSplitMs;
+          if (gate.id === 'SF') {
+            if (lapStartMs === null) {
+              lapStartMs = crossTimeMs;
               lastSplitMs = crossTimeMs;
-              hits[gate.id] = splitDur;
-              document.getElementById('status-bar').innerText = `${gate.nome}: ${msToTime(splitDur)} • TOT: ${msToTime(crossTimeMs - lapStartMs)}`;
+              hits['SF'] = 0;
+              document.getElementById('status-bar').innerText = 'PARTENZA! TAGLIATO S/F';
+            } else {
+              const lapDur = crossTimeMs - lapStartMs;
+              hits['SF'] = lapDur;
+              document.getElementById('status-bar').innerText = `LAP: ${msToTime(lapDur)} (25 HZ)`;
+              lapStartMs = crossTimeMs;
+              lastSplitMs = crossTimeMs;
             }
-            renderLiveSplitsBar(hits);
+          } else if (lapStartMs !== null) {
+            const splitDur = crossTimeMs - lastSplitMs;
+            lastSplitMs = crossTimeMs;
+            hits[gate.id] = splitDur;
+            document.getElementById('status-bar').innerText = `${gate.nome}: ${msToTime(splitDur)} • TOT: ${msToTime(crossTimeMs - lapStartMs)}`;
           }
+          renderLiveSplitsBar(hits);
         });
-
         idx++;
       }, 20);
     }
 
-    // =========================================================================
-    // 🗺️ INTERFACCIA MAPPATURA
-    // =========================================================================
     function renderButtons() {
       const grid = document.getElementById('gates-grid');
       grid.innerHTML = '';
@@ -436,7 +418,6 @@
         grid.appendChild(btn);
       });
 
-      // 10° pulsante nel posto vuoto per tornare al Cronometro GPS Live
       const backBtn = document.createElement('a');
       backBtn.href = 'crono-gps.html';
       backBtn.className = 'gate-btn';
@@ -448,6 +429,18 @@
       grid.appendChild(backBtn);
     }
 
+    function renderTrackSelect() {
+      const sel = document.getElementById('track-select');
+      sel.innerHTML = '';
+      Object.keys(trackLibrary).sort().forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (name === currentTrackName) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
     function selezionaPorta(id) {
       if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
       firstPoint = null;
@@ -455,6 +448,14 @@
       const def = GATE_DEFS.find(g => g.id === id);
       document.getElementById('status-bar').innerText = `TOCCA 1° PUNTO (BORDO PISTA) PER ${def.label}`;
       renderButtons();
+    }
+
+    function pulisciLayerMappa() {
+      Object.values(savedGates).forEach(g => { if (g.layer) map.removeLayer(g.layer); });
+      savedGates = {};
+      if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
+      firstPoint = null;
+      activeGateId = null;
     }
 
     map.on('click', (e) => {
@@ -497,14 +498,9 @@
       }
     });
 
-    function salvaInLocale() {
-      const data = esportaOggettoPista();
-      localStorage.setItem('cronopro_gps_pista', JSON.stringify(data));
-    }
-
     function esportaOggettoPista() {
       return {
-        circuito: document.getElementById('track-name').value.trim().toUpperCase() || 'PISTA',
+        circuito: currentTrackName,
         porte: GATE_DEFS.filter(g => savedGates[g.id]).map(g => ({
           id: savedGates[g.id].id,
           nome: savedGates[g.id].nome,
@@ -515,10 +511,47 @@
       };
     }
 
-    function salvaEMostraJSON() {
+    function salvaInLocale() {
       const data = esportaOggettoPista();
-      localStorage.setItem('cronopro_gps_pista', JSON.stringify(data));
-      document.getElementById('json-output').value = JSON.stringify(data, null, 2);
+      trackLibrary[currentTrackName] = data;
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify(trackLibrary));
+      localStorage.setItem(ACTIVE_KEY, JSON.stringify(data));
+    }
+
+    function nuovaPista() {
+      const name = prompt('Nome del nuovo circuito (es. COLOANE, LONATO, MUGELLO):');
+      if (!name) return;
+      const clean = name.trim().toUpperCase();
+      if (!clean) return;
+      pulisciLayerMappa();
+      currentTrackName = clean;
+      if (!trackLibrary[clean]) {
+        trackLibrary[clean] = { circuito: clean, porte: [] };
+      }
+      salvaInLocale();
+      renderTrackSelect();
+      caricaPorteDaOggetto(trackLibrary[clean]);
+      document.getElementById('status-bar').innerText = `NUOVA PISTA: ${clean} — TRACCIA S/F E SPLIT`;
+      renderButtons();
+      renderLiveSplitsBar({});
+    }
+
+    function cambiaPistaSelezionata() {
+      const sel = document.getElementById('track-select');
+      const next = sel.value;
+      if (!next || !trackLibrary[next]) return;
+      pulisciLayerMappa();
+      currentTrackName = next;
+      caricaPorteDaOggetto(trackLibrary[next]);
+      localStorage.setItem(ACTIVE_KEY, JSON.stringify(trackLibrary[next]));
+      document.getElementById('status-bar').innerText = `CARICATA: ${next}`;
+      renderButtons();
+      renderLiveSplitsBar({});
+    }
+
+    function salvaEMostraJSON() {
+      salvaInLocale();
+      document.getElementById('json-output').value = JSON.stringify(esportaOggettoPista(), null, 2);
       document.getElementById('json-modal').style.display = 'flex';
     }
 
@@ -529,22 +562,33 @@
       alert('Coordinate copiate!');
     }
 
-    function svuotaMappa() {
-      if (!confirm('Vuoi cancellare tutte le linee dalla mappa?')) return;
-      Object.values(savedGates).forEach(g => { if (g.layer) map.removeLayer(g.layer); });
-      savedGates = {};
-      if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
-      firstPoint = null;
-      activeGateId = null;
-      localStorage.removeItem('cronopro_gps_pista');
-      document.getElementById('status-bar').innerText = 'MAPPA SVUOTATA. SCEGLI S/F O S1-S8';
+    function eliminaOSvuotaPista() {
+      const names = Object.keys(trackLibrary);
+      if (names.length <= 1) {
+        if (!confirm(`Vuoi svuotare tutte le linee di ${currentTrackName}?`)) return;
+        pulisciLayerMappa();
+        salvaInLocale();
+        document.getElementById('status-bar').innerText = `${currentTrackName} SVUOTATA. SCEGLI S/F O S1-S8`;
+        renderButtons();
+        renderLiveSplitsBar({});
+        return;
+      }
+      if (!confirm(`Vuoi eliminare la pista ${currentTrackName} dalla libreria?`)) return;
+      pulisciLayerMappa();
+      delete trackLibrary[currentTrackName];
+      currentTrackName = Object.keys(trackLibrary)[0];
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify(trackLibrary));
+      localStorage.setItem(ACTIVE_KEY, JSON.stringify(trackLibrary[currentTrackName]));
+      renderTrackSelect();
+      caricaPorteDaOggetto(trackLibrary[currentTrackName]);
+      document.getElementById('status-bar').innerText = `ELIMINATA. ATTIVA: ${currentTrackName}`;
       renderButtons();
       renderLiveSplitsBar({});
     }
 
     function caricaPorteDaOggetto(data) {
-      if (data.circuito) document.getElementById('track-name').value = data.circuito;
-      (data.porte || []).forEach(p => {
+      const porte = data.porte || [];
+      porte.forEach(p => {
         const line = L.polyline([[p.p1.lat, p.p1.lng], [p.p2.lat, p.p2.lng]], {
           color: p.colore,
           weight: p.id === 'SF' ? 6 : 4,
@@ -552,25 +596,55 @@
         }).addTo(map).bindTooltip(p.nome, { permanent: true, direction: 'center' });
         savedGates[p.id] = { ...p, layer: line };
       });
+      if (porte.length > 0) {
+        const bounds = L.latLngBounds(porte.flatMap(p => [[p.p1.lat, p.p1.lng], [p.p2.lat, p.p2.lng]]));
+        map.fitBounds(bounds, { padding: [30, 30], maxZoom: 18 });
+      }
     }
 
-    function caricaDaLocale() {
+    function inizializzaLibreria() {
       try {
-        const raw = localStorage.getItem('cronopro_gps_pista');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed.porte && parsed.porte.length > 0) {
-            caricaPorteDaOggetto(parsed);
-            return;
+        const libRaw = localStorage.getItem(LIBRARY_KEY);
+        if (libRaw) trackLibrary = JSON.parse(libRaw) || {};
+      } catch (e) {}
+
+      // Migrazione automatica se esisteva la singola pista precedente
+      if (Object.keys(trackLibrary).length === 0) {
+        try {
+          const singleRaw = localStorage.getItem(ACTIVE_KEY);
+          if (singleRaw) {
+            const parsed = JSON.parse(singleRaw);
+            if (parsed.circuito) trackLibrary[parsed.circuito.toUpperCase()] = parsed;
+          }
+        } catch (e) {}
+      }
+
+      if (Object.keys(trackLibrary).length === 0) {
+        trackLibrary[DEFAULT_FRANCIACORTA.circuito] = DEFAULT_FRANCIACORTA;
+      }
+
+      let activeName = null;
+      try {
+        const activeRaw = localStorage.getItem(ACTIVE_KEY);
+        if (activeRaw) {
+          const parsed = JSON.parse(activeRaw);
+          if (parsed.circuito && trackLibrary[parsed.circuito.toUpperCase()]) {
+            activeName = parsed.circuito.toUpperCase();
           }
         }
       } catch (e) {}
-      caricaPorteDaOggetto(DEFAULT_FRANCIACORTA);
+
+      currentTrackName = activeName || Object.keys(trackLibrary)[0];
+      localStorage.setItem(LIBRARY_KEY, JSON.stringify(trackLibrary));
+      localStorage.setItem(ACTIVE_KEY, JSON.stringify(trackLibrary[currentTrackName]));
+
+      renderTrackSelect();
+      caricaPorteDaOggetto(trackLibrary[currentTrackName]);
+      renderButtons();
+      renderLiveSplitsBar({});
     }
 
-    caricaDaLocale();
-    renderButtons();
-    renderLiveSplitsBar({});
+    inizializzaLibreria();
   </script>
 </body>
 </html>
