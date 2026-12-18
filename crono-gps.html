@@ -332,6 +332,7 @@
     let bestSplits = {};    // Best assoluto della sessione per ogni split
     let bestLapMs = null;
     let lapCount = 0;
+    let clearSplitsTimer = null;
 
     const QUEUE_KEY = 'cronopro_gps_offline_queue';
 
@@ -595,10 +596,26 @@
               document.getElementById('status-line').innerText = `LAP ${lapCount}: ${msToTime(lapDur)} (${formatDelta(resLap.deltaMs)})`;
 
               inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
+
+              // Pulisce gli split dopo 3 secondi dalla fine del giro
+              if (clearSplitsTimer) clearTimeout(clearSplitsTimer);
+              clearSplitsTimer = setTimeout(() => {
+                splitValues = {};
+                splitDeltas = {};
+                splitColors = {};
+                renderSplits();
+              }, 3000);
+
               lapStartMs = crossTimeMs;
               lastSplitMs = crossTimeMs;
             }
           } else if (lapStartMs !== null) {
+            // Annulla l'eventuale pulizia se parte un nuovo split prima dei 3 secondi
+            if (clearSplitsTimer) {
+              clearTimeout(clearSplitsTimer);
+              clearSplitsTimer = null;
+            }
+
             const splitDur = crossTimeMs - lastSplitMs;
             lastSplitMs = crossTimeMs;
 
@@ -621,6 +638,10 @@
 
     function resetSessione() {
       if (simTimer) toggleSimulazione();
+      if (clearSplitsTimer) {
+        clearTimeout(clearSplitsTimer);
+        clearSplitsTimer = null;
+      }
       splitValues = {};
       splitDeltas = {};
       splitColors = {};
