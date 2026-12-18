@@ -292,14 +292,21 @@
 
     function renderLiveSplitsBar(hits) {
       const bar = document.getElementById('live-splits-bar');
-      const ordered = GATE_DEFS.filter(g => savedGates[g.id]);
-      bar.innerHTML = ordered.map(g => {
+      const ordered = GATE_DEFS.filter(g => savedGates[g.id] && g.id !== 'SF');
+      const lastChip = hits['LAST'] !== undefined
+        ? `<span class="split-chip hit" style="background:#00e676;">ULTIMO: ${msToTime(hits['LAST'])}</span>`
+        : `<span class="split-chip">ULTIMO: --</span>`;
+      const lapChip = hits['SF'] !== undefined
+        ? `<span class="split-chip hit" style="background:#00e676;">LAP: ${msToTime(hits['SF'])}</span>`
+        : `<span class="split-chip">LAP: --</span>`;
+
+      bar.innerHTML = lapChip + ordered.map(g => {
         const hitTime = hits[g.id];
         if (hitTime !== undefined) {
           return `<span class="split-chip hit" style="background:${g.color};">${g.label}: ${msToTime(hitTime)}</span>`;
         }
         return `<span class="split-chip">${g.label}: --</span>`;
-      }).join('');
+      }).join('') + lastChip;
     }
 
     function toggleSimulazione() {
@@ -389,8 +396,10 @@
               document.getElementById('status-bar').innerText = 'PARTENZA! TAGLIATO S/F';
             } else {
               const lapDur = crossTimeMs - lapStartMs;
+              const lastSect = crossTimeMs - lastSplitMs;
               hits['SF'] = lapDur;
-              document.getElementById('status-bar').innerText = `LAP: ${msToTime(lapDur)} (25 HZ)`;
+              hits['LAST'] = lastSect;
+              document.getElementById('status-bar').innerText = `LAP: ${msToTime(lapDur)} • ULTIMO: ${msToTime(lastSect)}`;
               lapStartMs = crossTimeMs;
               lastSplitMs = crossTimeMs;
             }
@@ -604,18 +613,40 @@
     }
 
     async function cercaLuogo() {
-      const q = prompt('Dove vuoi spostare la mappa? (es. South Garda Karting Lonato)');
+      const q = prompt('Scrivi il circuito (es. Cremona Circuit) oppure incolla le coordinate (es. 45.0835, 10.3125):');
       if (!q) return;
+      const clean = q.trim();
+
+      // 1) Coordinate dirette da Google Maps (es. 45.0835, 10.3125)
+      const coordMatch = clean.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+      if (coordMatch) {
+        const lat = parseFloat(coordMatch[1]);
+        const lng = parseFloat(coordMatch[2]);
+        map.setView([lat, lng], 18);
+        document.getElementById('status-bar').innerText = 'COORDINATE CARICATE — ORA TRACCIA S/F E SPLIT';
+        return;
+      }
+
+      // 2) Ricerca smart su OpenStreetMap
+      const simplified = clean
+        .replace(/\b(kartodromo|kartromo|circuito|circuit|pista|internazionale)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const attempts = [clean];
+      if (simplified && simplified.toLowerCase() !== clean.toLowerCase()) attempts.push(simplified);
+
       try {
-        document.getElementById('status-bar').innerText = 'CERCO ' + q.toUpperCase() + '...';
-        const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
-        const data = await res.json();
-        if (data && data.length > 0) {
-          map.setView([parseFloat(data[0].lat), parseFloat(data[0].lon)], 18);
-          document.getElementById('status-bar').innerText = 'MAPPA SPOSTATA — ORA TRACCIA S/F E SPLIT';
-        } else {
-          alert('Luogo non trovato, prova a scrivere anche la città o lo stato.');
+        document.getElementById('status-bar').innerText = 'CERCO ' + clean.toUpperCase() + '...';
+        for (const term of attempts) {
+          const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(term));
+          const data = await res.json();
+          if (data && data.length > 0) {
+            map.setView([parseFloat(data[0].lat), parseFloat(data[0].lon)], 18);
+            document.getElementById('status-bar').innerText = 'TROVATO: ' + term.toUpperCase() + ' — TRACCIA S/F E SPLIT';
+            return;
+          }
         }
+        alert('Non trovato. Prova a scrivere solo la città (es. San Martino del Lago) oppure incolla le coordinate da Google Maps.');
       } catch (e) {
         alert('Errore durante la ricerca.');
       }
