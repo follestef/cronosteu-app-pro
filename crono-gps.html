@@ -311,4 +311,347 @@
     const DEFAULT_FRANCIACORTA = {
       circuito: "FRANCIACORTA",
       porte: [
-        { id: "SF", nome: "S/F", colore: "#00e676", p1: { lat: 45.515309,
+        { id: "SF", nome: "S/F", colore: "#00e676", p1: { lat: 45.515309, lng: 10.002966 }, p2: { lat: 45.515207, lng: 10.002961 } },
+        { id: "S1", nome: "S1",  colore: "#00e5ff", p1: { lat: 45.515917, lng: 10.003379 }, p2: { lat: 45.515823, lng: 10.003508 } },
+        { id: "S2", nome: "S2",  colore: "#ffeb3b", p1: { lat: 45.516695, lng: 10.004312 }, p2: { lat: 45.516593, lng: 10.004414 } },
+        { id: "S3", nome: "S3",  colore: "#ff9100", p1: { lat: 45.516443, lng: 10.004956 }, p2: { lat: 45.516338, lng: 10.004935 } },
+        { id: "S4", nome: "S4",  colore: "#e040fb", p1: { lat: 45.515842, lng: 10.004350 }, p2: { lat: 45.515808, lng: 10.004468 } },
+        { id: "S5", nome: "S5",  colore: "#40c4ff", p1: { lat: 45.515555, lng: 10.005417 }, p2: { lat: 45.515541, lng: 10.005557 } },
+        { id: "S6", nome: "S6",  colore: "#b2ff59", p1: { lat: 45.515652, lng: 10.005069 }, p2: { lat: 45.515618, lng: 10.005168 } },
+        { id: "S7", nome: "S7",  colore: "#ff5252", p1: { lat: 45.515570, lng: 10.004581 }, p2: { lat: 45.515545, lng: 10.004685 } }
+      ]
+    };
+
+    let pistaData = DEFAULT_FRANCIACORTA;
+    let isLiveMode = false;
+    let simTimer = null;
+
+    let splitValues = {};   // Ultimo tempo per ogni split
+    let splitDeltas = {};   // Delta rispetto al best precedente
+    let splitColors = {};   // 'color-best' | 'color-close' | 'color-slow'
+    let bestSplits = {};    // Best assoluto della sessione per ogni split
+    let bestLapMs = null;
+    let lapCount = 0;
+    let clearSplitsTimer = null;
+
+    const QUEUE_KEY = 'cronopro_gps_offline_queue';
+
+    function loadTrack() {
+      try {
+        const raw = localStorage.getItem('cronopro_gps_pista');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.porte && parsed.porte.length >= 2) pistaData = parsed;
+        }
+      } catch (e) {}
+      document.getElementById('track-badge').innerText = 'PISTA: ' + (pistaData.circuito || 'PISTA');
+      renderSplits();
+      updateQueueUI();
+    }
+
+    // Regola colori: Verde = migliore, Bianco = dentro 0.100s (100ms), Arancione = oltre 0.100s
+    function valutaColore(valMs, bestRefMs) {
+      if (bestRefMs === undefined || bestRefMs === null || valMs <= bestRefMs) {
+        return { cls: 'color-best', deltaMs: (bestRefMs === undefined || bestRefMs === null) ? 0 : (valMs - bestRefMs), isNewBest: true };
+      }
+      const delta = valMs - bestRefMs;
+      if (delta <= 100) {
+        return { cls: 'color-close', deltaMs: delta, isNewBest: false };
+      }
+      return { cls: 'color-slow', deltaMs: delta, isNewBest: false };
+    }
+
+    function formatDelta(deltaMs) {
+      if (deltaMs === 0) return 'BEST';
+      const sign = deltaMs > 0 ? '+' : '-';
+      return sign + (Math.abs(deltaMs) / 1000).toFixed(3);
+    }
+
+    function renderSplits() {
+      const grid = document.getElementById('splits-grid');
+      grid.innerHTML = '';
+      GATE_IDS.forEach(id => {
+        const exists = pistaData.porte.some(p => p.id === id);
+        const val = splitValues[id];
+        const cls = splitColors[id] || '';
+        const dlt = splitDeltas[id];
+        const card = document.createElement('div');
+        card.className = 'split-card ' + cls;
+        card.style.opacity = exists ? '1' : '0.3';
+        card.innerHTML = `
+          <div class="split-name">${id}</div>
+          <div class="split-val">${val !== undefined ? msToShort(val) : '--'}</div>
+          <div class="split-delta">${dlt !== undefined ? dlt : ''}</div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function msToTime(s) {
+      const tot = Math.max(0, Math.round(s));
+      const ms = tot % 1000;
+      const secs = Math.floor(tot / 1000) % 60;
+      const mins = Math.floor(tot / 60000);
+      return (mins < 10 ? '0' : '') + mins + ':' +
+             (secs < 10 ? '0' : '') + secs + '.' +
+             (ms < 100 ? (ms < 10 ? '00' : '0') : '') + ms;
+    }
+
+    function msToShort(s) {
+      return (Math.max(0, s) / 1000).toFixed(3);
+    }
+
+    function logMsg(tag, text, cls = '') {
+      const box = document.getElementById('log-box');
+      const div = document.createElement('div');
+      div.className = 'log-entry';
+      div.innerHTML = `<span class="tag ${cls}">[${tag}]</span> ${text}`;
+      box.prepend(div);
+    }
+
+    function toggleMode() {
+      if (!isLiveMode) {
+        const url = document.getElementById('cfg-url').value.trim();
+        const code = document.getElementById('cfg-codice').value.trim();
+        if (!url || !code) {
+          alert('Per attivare la modalità LIVE inserisci prima il CODICE SCUDERIA e il MASTER_URL del tuo Apps Script.');
+          return;
+        }
+      }
+      isLiveMode = !isLiveMode;
+      const btn = document.getElementById('mode-btn');
+      const txt = document.getElementById('mode-text');
+      if (isLiveMode) {
+        btn.classList.add('live');
+        txt.innerText = 'LIVE -> SHEETS';
+        logMsg('LIVE', 'Modalità invio reale ATTIVA.');
+      } else {
+        btn.classList.remove('live');
+        txt.innerText = 'TEST / DRY-RUN';
+        logMsg('TEST', 'Modalità TEST attiva (nessun invio remoto).', 'test');
+      }
+    }
+
+    function getQueue() {
+      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; }
+    }
+    function saveQueue(q) {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+      updateQueueUI();
+    }
+    function updateQueueUI() {
+      document.getElementById('queue-info').innerText = 'CODA OFFLINE: ' + getQueue().length;
+    }
+
+    async function inviaEventoCronoPro(tipo, colSplit, durataMs, durataSplitMs) {
+      const payload = {
+        action: "registraDato",
+        tipo: tipo,
+        colSplit: colSplit,
+        durataMs: Math.round(durataMs),
+        durataSplitMs: Math.round(durataSplitMs || 0),
+        pilota: document.getElementById('cfg-pilota').value.trim().toUpperCase() || "PILOTA",
+        sessione: document.getElementById('cfg-sessione').value.trim().toUpperCase() || "TEST GPS",
+        categoria: document.getElementById('cfg-categoria').value.trim().toUpperCase() || "KART",
+        circuito: pistaData.circuito || "PISTA",
+        meccanico: "GPS AUTO",
+        notaVocale: "GPS 25HZ",
+        codiceScuderia: document.getElementById('cfg-codice').value.trim()
+      };
+
+      if (!isLiveMode) {
+        logMsg('TEST', `${tipo} S${colSplit || '-'} • ${payload.durataMs}ms → ${JSON.stringify(payload)}`, 'test');
+        return;
+      }
+
+      const url = document.getElementById('cfg-url').value.trim();
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        logMsg('INVIATO', `${tipo} S${colSplit || '-'} • ${msToTime(durataMs)} inviato a Google Sheets.`);
+      } catch (err) {
+        const q = getQueue();
+        q.push(payload);
+        saveQueue(q);
+        logMsg('OFFLINE', `Rete assente: ${tipo} salvato in coda locale (${q.length}).`, 'err');
+      }
+    }
+
+    function checkLineCrossing(a, b, gate) {
+      const x1 = a.lng, y1 = a.lat;
+      const x2 = b.lng, y2 = b.lat;
+      const x3 = gate.p1.lng, y3 = gate.p1.lat;
+      const x4 = gate.p2.lng, y4 = gate.p2.lat;
+
+      const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      if (Math.abs(denom) < 1e-12) return null;
+
+      const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+      const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+
+      return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? t : null;
+    }
+
+    // Simulatore di 3 giri con piccole variazioni per vedere verde / bianco / arancione
+    function toggleSimulazione() {
+      const btn = document.getElementById('sim-btn');
+      if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+        btn.classList.remove('running');
+        btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 3 GIRI';
+        document.getElementById('status-line').innerText = 'SIMULAZIONE FERMATA';
+        return;
+      }
+
+      const orderedGates = pistaData.porte;
+      if (!orderedGates || orderedGates.length < 2) {
+        return alert('Configura prima almeno S/F e uno split in mappa.html!');
+      }
+
+      const centers = orderedGates.map(g => ({
+        lat: (g.p1.lat + g.p2.lat) / 2,
+        lng: (g.p1.lng + g.p2.lng) / 2
+      }));
+
+      const totalLaps = 3;
+      const samples = [];
+      let simTime = 0;
+
+      for (let lap = 0; lap < totalLaps; lap++) {
+        const path = [...centers, centers[0]];
+        for (let i = 0; i < path.length - 1; i++) {
+          const pA = path[i];
+          const pB = path[i + 1];
+          const jitterMs = (lap === 0) ? 0 : (Math.random() * 420 - 140);
+          const steps = 100;
+          const dt = Math.max(25, (4000 + jitterMs) / steps);
+          const startRatio = (i === 0 && lap === 0) ? -0.05 : 0;
+          const endRatio = (i === path.length - 2) ? 1.05 : 1;
+
+          for (let s = 0; s < steps; s++) {
+            const frac = startRatio + (s / steps) * (endRatio - startRatio);
+            samples.push({
+              lat: pA.lat + (pB.lat - pA.lat) * frac,
+              lng: pA.lng + (pB.lng - pA.lng) * frac,
+              t: simTime
+            });
+            simTime += dt;
+          }
+        }
+      }
+
+      btn.classList.add('running');
+      btn.innerHTML = '<i class="fa-solid fa-stop"></i> STOP';
+      document.getElementById('status-line').innerText = 'SIMULAZIONE 3 GIRI (25 HZ) IN CORSO...';
+
+      let idx = 1;
+      let lapStartMs = null;
+      let lastSplitMs = null;
+      const lastHitGate = {};
+
+      simTimer = setInterval(() => {
+        if (idx >= samples.length) {
+          clearInterval(simTimer);
+          simTimer = null;
+          btn.classList.remove('running');
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 3 GIRI';
+          document.getElementById('status-line').innerText = 'SIMULAZIONE COMPLETATA (3 GIRI)';
+          return;
+        }
+
+        const prev = samples[idx - 1];
+        const curr = samples[idx];
+
+        orderedGates.forEach(gate => {
+          const frac = checkLineCrossing(prev, curr, gate);
+          if (frac === null) return;
+          const crossTimeMs = prev.t + frac * (curr.t - prev.t);
+          if (lastHitGate[gate.id] !== undefined && (crossTimeMs - lastHitGate[gate.id]) < 2000) return;
+          lastHitGate[gate.id] = crossTimeMs;
+
+          if (gate.id === 'SF') {
+            if (lapStartMs === null) {
+              lapStartMs = crossTimeMs;
+              lastSplitMs = crossTimeMs;
+              document.getElementById('status-line').innerText = 'PARTENZA! TAGLIATO S/F';
+              logMsg('START', 'Rilevato passaggio iniziale su S/F.');
+            } else {
+              lapCount++;
+              const lapDur = crossTimeMs - lapStartMs;
+              const lastSect = crossTimeMs - lastSplitMs;
+
+              const resLap = valutaColore(lapDur, bestLapMs);
+              if (resLap.isNewBest) bestLapMs = lapDur;
+
+              const lapEl = document.getElementById('lap-time');
+              lapEl.innerText = msToTime(lapDur);
+              lapEl.className = resLap.cls;
+              document.getElementById('lap-meta').innerText = `BEST: ${msToTime(bestLapMs)} • GIRO: ${lapCount}`;
+              document.getElementById('status-line').innerText = `LAP ${lapCount}: ${msToTime(lapDur)} (${formatDelta(resLap.deltaMs)})`;
+
+              inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
+
+              // Pulisce tutti gli split dopo 3 secondi dalla fine del giro
+              if (clearSplitsTimer) clearTimeout(clearSplitsTimer);
+              clearSplitsTimer = setTimeout(() => {
+                splitValues = {};
+                splitDeltas = {};
+                splitColors = {};
+                renderSplits();
+                logMsg('UI', 'Split azzerati automaticamente dopo 3 secondi.');
+              }, 3000);
+
+              lapStartMs = crossTimeMs;
+              lastSplitMs = crossTimeMs;
+            }
+          } else if (lapStartMs !== null) {
+            const splitDur = crossTimeMs - lastSplitMs;
+            lastSplitMs = crossTimeMs;
+
+            const resSplit = valutaColore(splitDur, bestSplits[gate.id]);
+            if (resSplit.isNewBest) bestSplits[gate.id] = splitDur;
+
+            splitValues[gate.id] = splitDur;
+            splitColors[gate.id] = resSplit.cls;
+            splitDeltas[gate.id] = formatDelta(resSplit.deltaMs);
+
+            const colNum = parseInt(gate.id.replace('S', ''), 10) || 1;
+            document.getElementById('status-line').innerText = `${gate.nome}: ${msToTime(splitDur)} (${splitDeltas[gate.id]})`;
+            inviaEventoCronoPro('Split', colNum, splitDur, 0);
+            renderSplits();
+          }
+        });
+        idx++;
+      }, 16);
+    }
+
+    function resetSessione() {
+      if (simTimer) toggleSimulazione();
+      if (clearSplitsTimer) {
+        clearTimeout(clearSplitsTimer);
+        clearSplitsTimer = null;
+      }
+      splitValues = {};
+      splitDeltas = {};
+      splitColors = {};
+      bestSplits = {};
+      bestLapMs = null;
+      lapCount = 0;
+      const lapEl = document.getElementById('lap-time');
+      lapEl.innerText = '00:00.000';
+      lapEl.className = '';
+      document.getElementById('lap-meta').innerText = 'BEST: -- • GIRO: 0';
+      document.getElementById('status-line').innerText = 'RESET EFFETTUATO';
+      document.getElementById('log-box').innerHTML = '';
+      renderSplits();
+    }
+
+    loadTrack();
+  </script>
+</body>
+</html>
