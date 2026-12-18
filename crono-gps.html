@@ -81,6 +81,9 @@
       text-transform: uppercase;
       width: 100%;
     }
+    #cfg-url {
+      text-transform: none;
+    }
 
     /* SWITCH MODALITA TEST / LIVE */
     .mode-bar {
@@ -129,6 +132,15 @@
       font-size: 10px;
       color: #888;
       font-weight: 700;
+      cursor: pointer;
+      padding: 3px 6px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+    }
+    .queue-info.has-items {
+      color: #ff9100;
+      border-color: #ff9100;
+      background: rgba(255, 145, 0, 0.12);
     }
 
     /* DISPLAY PRINCIPALE LAP */
@@ -172,7 +184,7 @@
       margin-top: 2px;
     }
 
-    /* GRIGLIA SPLIT S1-S8 (SEMPRE VISIBILE SU TELEFONO) */
+    /* GRIGLIA SPLIT S1-S8 */
     .splits-grid {
       flex: 1;
       display: grid;
@@ -295,20 +307,20 @@
   </div>
 
   <div class="config-row">
-    <input type="text" id="cfg-pilota" value="ROSSI" placeholder="PILOTA">
-    <input type="text" id="cfg-sessione" value="PROVE LIBERE" placeholder="SESSIONE">
-    <input type="text" id="cfg-categoria" value="X30 MASTER" placeholder="CATEGORIA">
+    <input type="text" id="cfg-pilota" value="ROSSI" placeholder="PILOTA" onchange="saveConfig()">
+    <input type="text" id="cfg-sessione" value="PROVE LIBERE" placeholder="SESSIONE" onchange="saveConfig()">
+    <input type="text" id="cfg-categoria" value="X30 MASTER" placeholder="CATEGORIA" onchange="saveConfig()">
   </div>
-  <div class="config-row" style="padding-top:0; grid-template-columns: 1fr 1fr;">
-    <input type="text" id="cfg-codice" value="" placeholder="CODICE SCUDERIA (LIVE)">
-    <input type="text" id="cfg-url" value="" placeholder="MASTER_URL (LIVE)">
+  <div class="config-row" style="padding-top:0; grid-template-columns: 1fr 2fr;">
+    <input type="text" id="cfg-codice" value="" placeholder="CODICE SCUDERIA" onchange="saveConfig()">
+    <input type="text" id="cfg-url" value="" placeholder="MASTER_URL Apps Script (/exec)" onchange="saveConfig()">
   </div>
 
   <div class="mode-bar">
     <button class="mode-pill" id="mode-btn" onclick="toggleMode()">
       <i class="fa-solid fa-flask"></i> <span id="mode-text">TEST</span>
     </button>
-    <div class="queue-info" id="queue-info">CODA: 0</div>
+    <div class="queue-info" id="queue-info" onclick="retryQueue(true)" title="Tocca per forzare l'invio della coda offline">CODA: 0</div>
     <button class="btn-log-toggle" onclick="toggleLog()">
       <i class="fa-solid fa-terminal"></i> LOG
     </button>
@@ -337,6 +349,10 @@
   </div>
 
   <script>
+    // (Opzionale) Puoi inserire qui i tuoi valori fissi di default:
+    const DEFAULT_MASTER_URL = "";
+    const DEFAULT_CODICE_SCUDERIA = "";
+
     const GATE_IDS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'];
     const DEFAULT_FRANCIACORTA = {
       circuito: "FRANCIACORTA",
@@ -352,8 +368,12 @@
       ]
     };
 
+    const CONFIG_KEY = 'cronopro_gps_config';
+    const QUEUE_KEY = 'cronopro_gps_offline_queue';
+
     let pistaData = DEFAULT_FRANCIACORTA;
     let isLiveMode = false;
+    let isFlushingQueue = false;
     let simTimer = null;
 
     let splitValues = {};
@@ -364,7 +384,34 @@
     let lapCount = 0;
     let clearSplitsTimer = null;
 
-    const QUEUE_KEY = 'cronopro_gps_offline_queue';
+    // Carica credenziali da localStorage (incluse possibili chiavi già usate da index.html)
+    function loadConfig() {
+      let cfg = {};
+      try {
+        cfg = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
+      } catch (e) {}
+
+      const urlFromIndex = localStorage.getItem('MASTER_URL') || localStorage.getItem('masterUrl') || localStorage.getItem('cronopro_url') || '';
+      const codeFromIndex = localStorage.getItem('codiceScuderia') || localStorage.getItem('CODICE_SCUDERIA') || localStorage.getItem('cronopro_codice') || '';
+
+      document.getElementById('cfg-pilota').value = cfg.pilota || localStorage.getItem('pilota') || 'ROSSI';
+      document.getElementById('cfg-sessione').value = cfg.sessione || localStorage.getItem('sessione') || 'PROVE LIBERE';
+      document.getElementById('cfg-categoria').value = cfg.categoria || localStorage.getItem('categoria') || 'X30 MASTER';
+      document.getElementById('cfg-codice').value = cfg.codice || codeFromIndex || DEFAULT_CODICE_SCUDERIA;
+      document.getElementById('cfg-url').value = cfg.url || urlFromIndex || DEFAULT_MASTER_URL;
+    }
+
+    function saveConfig() {
+      const cfg = {
+        pilota: document.getElementById('cfg-pilota').value.trim().toUpperCase(),
+        sessione: document.getElementById('cfg-sessione').value.trim().toUpperCase(),
+        categoria: document.getElementById('cfg-categoria').value.trim().toUpperCase(),
+        codice: document.getElementById('cfg-codice').value.trim(),
+        url: document.getElementById('cfg-url').value.trim()
+      };
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
+      logMsg('INFO', 'Configurazione salvata in memoria.', 'test');
+    }
 
     function loadTrack() {
       try {
@@ -375,6 +422,7 @@
         }
       } catch (e) {}
       document.getElementById('track-badge').innerText = 'PISTA: ' + (pistaData.circuito || 'PISTA');
+      loadConfig();
       renderSplits();
       updateQueueUI();
     }
@@ -445,10 +493,11 @@
 
     function toggleMode() {
       if (!isLiveMode) {
+        saveConfig();
         const url = document.getElementById('cfg-url').value.trim();
         const code = document.getElementById('cfg-codice').value.trim();
         if (!url || !code) {
-          alert('Per attivare la modalità LIVE inserisci prima il CODICE SCUDERIA e il MASTER_URL.');
+          alert('Per attivare la modalità LIVE inserisci prima il CODICE SCUDERIA e il MASTER_URL (/exec).');
           return;
         }
       }
@@ -459,6 +508,7 @@
         btn.classList.add('live');
         txt.innerText = 'LIVE';
         logMsg('LIVE', 'Modalità invio reale ATTIVA.');
+        retryQueue();
       } else {
         btn.classList.remove('live');
         txt.innerText = 'TEST';
@@ -474,7 +524,60 @@
       updateQueueUI();
     }
     function updateQueueUI() {
-      document.getElementById('queue-info').innerText = 'CODA: ' + getQueue().length;
+      const qLen = getQueue().length;
+      const el = document.getElementById('queue-info');
+      el.innerText = 'CODA: ' + qLen;
+      el.classList.toggle('has-items', qLen > 0);
+    }
+
+    async function inviaPayload(url, payload) {
+      await fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    }
+
+    async function retryQueue(manual = false) {
+      if (isFlushingQueue) return;
+      const url = document.getElementById('cfg-url').value.trim();
+      const q = getQueue();
+      if (q.length === 0) {
+        if (manual) logMsg('CODA', 'Nessun dato in attesa di invio.', 'test');
+        return;
+      }
+      if (!url) {
+        if (manual) alert('Inserisci prima il MASTER_URL per inviare la coda.');
+        return;
+      }
+      if (!navigator.onLine) {
+        if (manual) logMsg('OFFLINE', 'Dispositivo ancora offline.', 'err');
+        return;
+      }
+
+      isFlushingQueue = true;
+      logMsg('CODA', `Tento l'invio di ${q.length} dati salvati offline...`, 'test');
+      const remaining = [];
+      let sentCount = 0;
+
+      for (let i = 0; i < q.length; i++) {
+        try {
+          await inviaPayload(url, q[i]);
+          sentCount++;
+        } catch (err) {
+          remaining.push(...q.slice(i));
+          break;
+        }
+      }
+
+      saveQueue(remaining);
+      isFlushingQueue = false;
+      if (sentCount > 0) {
+        logMsg('INVIATO', `Coda sincronizzata: ${sentCount} inviati, ${remaining.length} rimasti.`);
+      } else {
+        logMsg('ERRORE', 'Invio coda fallito: riproverò appena torna la rete.', 'err');
+      }
     }
 
     async function inviaEventoCronoPro(tipo, colSplit, durataMs, durataSplitMs) {
@@ -499,19 +602,23 @@
       }
 
       const url = document.getElementById('cfg-url').value.trim();
-      try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        logMsg('INVIATO', `${tipo} S${colSplit || '-'} • ${msToTime(durataMs)} inviato.`);
-      } catch (err) {
+      if (!navigator.onLine) {
         const q = getQueue();
         q.push(payload);
         saveQueue(q);
         logMsg('OFFLINE', `Rete assente: ${tipo} in coda (${q.length}).`, 'err');
+        return;
+      }
+
+      try {
+        await inviaPayload(url, payload);
+        logMsg('INVIATO', `${tipo} S${colSplit || '-'} • ${msToTime(durataMs)} inviato.`);
+        if (getQueue().length > 0) retryQueue();
+      } catch (err) {
+        const q = getQueue();
+        q.push(payload);
+        saveQueue(q);
+        logMsg('OFFLINE', `Errore rete: ${tipo} in coda (${q.length}).`, 'err');
       }
     }
 
@@ -629,7 +736,6 @@
 
               inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
 
-              // Pulisce tutti gli split dopo 2 secondi dalla fine del giro
               if (clearSplitsTimer) clearTimeout(clearSplitsTimer);
               clearSplitsTimer = setTimeout(() => {
                 splitValues = {};
@@ -643,7 +749,6 @@
               lastSplitMs = crossTimeMs;
             }
           } else if (lapStartMs !== null) {
-            // Se inizia un nuovo giro e taglia S1 prima dei 2 secondi, annulla la pulizia per non cancellare S1
             if (clearSplitsTimer) {
               clearTimeout(clearSplitsTimer);
               clearSplitsTimer = null;
@@ -690,7 +795,22 @@
       renderSplits();
     }
 
+    // Svuotamento automatico coda offline quando torna la rete
+    window.addEventListener('online', () => {
+      logMsg('RETE', 'Connessione ripristinata! Verifico la coda offline...');
+      retryQueue();
+    });
+
+    setInterval(() => {
+      if (isLiveMode && getQueue().length > 0 && navigator.onLine) {
+        retryQueue();
+      }
+    }, 15000);
+
     loadTrack();
+    if (navigator.onLine && getQueue().length > 0) {
+      retryQueue();
+    }
   </script>
 </body>
 </html>
