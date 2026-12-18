@@ -196,6 +196,7 @@
   <div class="topbar">
     <select id="track-select" onchange="cambiaPistaSelezionata()"></select>
     <button class="btn-mini btn-new" onclick="nuovaPista()" title="Nuova pista"><i class="fa-solid fa-plus"></i></button>
+    <button class="btn-mini btn-new" onclick="cercaLuogo()" title="Cerca circuito sulla mappa"><i class="fa-solid fa-magnifying-glass"></i></button>
     <button class="btn-mini btn-sim" id="sim-btn" onclick="toggleSimulazione()"><i class="fa-solid fa-play"></i> SIM</button>
     <button class="btn-mini btn-clear" onclick="eliminaOSvuotaPista()" title="Elimina pista"><i class="fa-solid fa-trash"></i></button>
     <button class="btn-mini btn-save" onclick="salvaEMostraJSON()" title="Esporta JSON"><i class="fa-solid fa-floppy-disk"></i></button>
@@ -531,7 +532,7 @@
       salvaInLocale();
       renderTrackSelect();
       caricaPorteDaOggetto(trackLibrary[clean]);
-      document.getElementById('status-bar').innerText = `NUOVA PISTA: ${clean} — TRACCIA S/F E SPLIT`;
+      document.getElementById('status-bar').innerText = `NUOVA PISTA: ${clean} — USA LA LENTE (🔍) PER CERCARLA`;
       renderButtons();
       renderLiveSplitsBar({});
     }
@@ -602,13 +603,30 @@
       }
     }
 
+    async function cercaLuogo() {
+      const q = prompt('Dove vuoi spostare la mappa? (es. South Garda Karting Lonato)');
+      if (!q) return;
+      try {
+        document.getElementById('status-bar').innerText = 'CERCO ' + q.toUpperCase() + '...';
+        const res = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q));
+        const data = await res.json();
+        if (data && data.length > 0) {
+          map.setView([parseFloat(data[0].lat), parseFloat(data[0].lon)], 18);
+          document.getElementById('status-bar').innerText = 'MAPPA SPOSTATA — ORA TRACCIA S/F E SPLIT';
+        } else {
+          alert('Luogo non trovato, prova a scrivere anche la città o lo stato.');
+        }
+      } catch (e) {
+        alert('Errore durante la ricerca.');
+      }
+    }
+
     function inizializzaLibreria() {
       try {
         const libRaw = localStorage.getItem(LIBRARY_KEY);
         if (libRaw) trackLibrary = JSON.parse(libRaw) || {};
       } catch (e) {}
 
-      // Migrazione automatica se esisteva la singola pista precedente
       if (Object.keys(trackLibrary).length === 0) {
         try {
           const singleRaw = localStorage.getItem(ACTIVE_KEY);
