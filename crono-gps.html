@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>CronoPro GPS — Live Muretto</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: #000;
+      color: #fff;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* TOP BAR */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #111;
+      border-bottom: 1px solid #2b2b2b;
+    }
+    .brand {
+      font-weight: 900;
+      font-size: 14px;
+      color: #00e676;
+      letter-spacing: 0.5px;
+    }
+    .track-badge {
+      background: #1c1c1c;
+      border: 1px solid #333;
+      color: #ffeb3b;
+      font-family: monospace;
+      font-weight: 900;
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      text-transform: uppercase;
+    }
+    .btn-link {
+      background: #222;
+      color: #fff;
+      border: 1px solid #444;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 900;
+      text-decoration: none;
+      text-transform: uppercase;
+    }
+
+    /* CONFIG RAPIDA */
+    .config-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      padding: 8px 10px;
+      background: #0b0b0b;
+      border-bottom: 1px solid #222;
+    }
+    .config-row input, .config-row select {
+      height: 34px;
+      background: #161616;
+      border: 1px solid #333;
+      border-radius: 7px;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 0 8px;
+      text-transform: uppercase;
+      width: 100%;
+    }
+
+    /* SWITCH MODALITA TEST / LIVE */
+    .mode-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: #141414;
+      border-bottom: 1px solid #222;
+      gap: 8px;
+    }
+    .mode-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 900;
+      font-family: monospace;
+      padding: 5px 10px;
+      border-radius: 99px;
+      cursor: pointer;
+      border: 1px solid #444;
+      background: #222;
+      color: #ffeb3b;
+      text-transform: uppercase;
+    }
+    .mode-pill.live {
+      background: #00e676;
+      color: #000;
+      border-color: #00e676;
+    }
+    .queue-info {
+      font-family: monospace;
+      font-size: 11px;
+      color: #888;
+      font-weight: 700;
+    }
+
+    /* DISPLAY PRINCIPALE LAP */
+    .lap-display {
+      text-align: center;
+      padding: 12px 10px 8px;
+      background: #000;
+    }
+    .lap-label {
+      font-size: 11px;
+      color: #888;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    #lap-time {
+      font-family: monospace;
+      font-size: 46px;
+      font-weight: 900;
+      color: #00e676;
+      line-height: 1.05;
+      margin: 2px 0;
+    }
+    #status-line {
+      font-family: monospace;
+      font-size: 11px;
+      color: #00e5ff;
+      font-weight: 900;
+      text-transform: uppercase;
+      min-height: 16px;
+    }
+
+    /* GRIGLIA SPLIT S1-S8 */
+    .splits-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 6px 10px;
+    }
+    .split-card {
+      background: #141414;
+      border: 1px solid #2a2a2a;
+      border-radius: 9px;
+      padding: 6px 4px;
+      text-align: center;
+    }
+    .split-card.hit {
+      border-color: #00e5ff;
+      background: #102027;
+    }
+    .split-name {
+      font-family: monospace;
+      font-size: 10px;
+      color: #888;
+      font-weight: 900;
+    }
+    .split-val {
+      font-family: monospace;
+      font-size: 14px;
+      font-weight: 900;
+      color: #fff;
+      margin-top: 2px;
+    }
+
+    /* BOTTONI AZIONE */
+    .actions-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 8px 10px;
+    }
+    .btn-action {
+      height: 46px;
+      border: none;
+      border-radius: 10px;
+      font-weight: 900;
+      font-size: 13px;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      touch-action: manipulation;
+    }
+    .btn-sim { background: #2979ff; color: #fff; }
+    .btn-sim.running { background: #ff1744; }
+    .btn-reset { background: #262626; color: #fff; border: 1px solid #444; }
+
+    /* LOG PAYLOAD */
+    .log-box {
+      flex: 1;
+      margin: 0 10px 10px;
+      background: #0d0d0d;
+      border: 1px solid #262626;
+      border-radius: 10px;
+      padding: 8px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 10px;
+      color: #b0bec5;
+    }
+    .log-entry {
+      padding: 4px 0;
+      border-bottom: 1px solid #1e1e1e;
+    }
+    .log-entry .tag {
+      font-weight: 900;
+      color: #00e676;
+    }
+    .log-entry .tag.test { color: #ffeb3b; }
+    .log-entry .tag.err { color: #ff5252; }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand"><i class="fa-solid fa-satellite-dish"></i> CRONOPRO GPS</div>
+    <div class="track-badge" id="track-badge">PISTA: --</div>
+    <a class="btn-link" href="mappa.html"><i class="fa-solid fa-map"></i> MAPPA</a>
+  </div>
+
+  <div class="config-row">
+    <input type="text" id="cfg-pilota" value="ROSSI" placeholder="PILOTA">
+    <input type="text" id="cfg-sessione" value="PROVE LIBERE" placeholder="SESSIONE">
+    <input type="text" id="cfg-categoria" value="X30 MASTER" placeholder="CATEGORIA">
+  </div>
+  <div class="config-row" style="padding-top:0; grid-template-columns: 1fr 1fr;">
+    <input type="text" id="cfg-codice" value="" placeholder="CODICE SCUDERIA (per LIVE)">
+    <input type="text" id="cfg-url" value="" placeholder="MASTER_URL Apps Script (per LIVE)">
+  </div>
+
+  <div class="mode-bar">
+    <button class="mode-pill" id="mode-btn" onclick="toggleMode()">
+      <i class="fa-solid fa-flask"></i> <span id="mode-text">TEST / DRY-RUN</span>
+    </button>
+    <div class="queue-info" id="queue-info">CODA OFFLINE: 0</div>
+  </div>
+
+  <div class="lap-display">
+    <div class="lap-label">ULTIMO GIRO RILEVATO</div>
+    <div id="lap-time">00:00.000</div>
+    <div id="status-line">PRONTO — CARICA UNA PISTA O PREMI SIMULA</div>
+  </div>
+
+  <div class="splits-grid" id="splits-grid"></div>
+
+  <div class="actions-row">
+    <button class="btn-action btn-sim" id="sim-btn" onclick="toggleSimulazione()">
+      <i class="fa-solid fa-play"></i> SIMULA 25 HZ
+    </button>
+    <button class="btn-action btn-reset" onclick="resetSessione()">
+      <i class="fa-solid fa-rotate-left"></i> RESET / SVUOTA LOG
+    </button>
+  </div>
+
+  <div class="log-box" id="log-box">
+    <div class="log-entry"><span class="tag test">[INFO]</span> Sistema pronto. Modalità TEST attiva: nessun dato viene inviato al foglio Google Sheets.</div>
+  </div>
+
+  <script>
+    const GATE_IDS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'];
+    const DEFAULT_FRANCIACORTA = {
+      circuito: "FRANCIACORTA",
+      porte: [
+        { id: "SF", nome: "S/F", colore: "#00e676", p1: { lat: 45.515309, lng: 10.002966 }, p2: { lat: 45.515207, lng: 10.002961 } },
+        { id: "S1", nome: "S1",  colore: "#00e5ff", p1: { lat: 45.515917, lng: 10.003379 }, p2: { lat: 45.515823, lng: 10.003508 } },
+        { id: "S2", nome: "S2",  colore: "#ffeb3b", p1: { lat: 45.516695, lng: 10.004312 }, p2: { lat: 45.516593, lng: 10.004414 } },
+        { id: "S3", nome: "S3",  colore: "#ff9100", p1: { lat: 45.516443, lng: 10.004956 }, p2: { lat: 45.516338, lng: 10.004935 } },
+        { id: "S4", nome: "S4",  colore: "#e040fb", p1: { lat: 45.515842, lng: 10.004350 }, p2: { lat: 45.515808, lng: 10.004468 } },
+        { id: "S5", nome: "S5",  colore: "#40c4ff", p1: { lat: 45.515555, lng: 10.005417 }, p2: { lat: 45.515541, lng: 10.005557 } },
+        { id: "S6", nome: "S6",  colore: "#b2ff59", p1: { lat: 45.515652, lng: 10.005069 }, p2: { lat: 45.515618, lng: 10.005168 } },
+        { id: "S7", nome: "S7",  colore: "#ff5252", p1: { lat: 45.515570, lng: 10.004581 }, p2: { lat: 45.515545, lng: 10.004685 } }
+      ]
+    };
+
+    let pistaData = DEFAULT_FRANCIACORTA;
+    let isLiveMode = false;
+    let simTimer = null;
+    let splitValues = {};
+    const QUEUE_KEY = 'cronopro_gps_offline_queue';
+
+    function loadTrack() {
+      try {
+        const raw = localStorage.getItem('cronopro_gps_pista');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.porte && parsed.porte.length >= 2) pistaData = parsed;
+        }
+      } catch (e) {}
+      document.getElementById('track-badge').innerText = 'PISTA: ' + (pistaData.circuito || 'PISTA');
+      renderSplits();
+      updateQueueUI();
+    }
+
+    function renderSplits() {
+      const grid = document.getElementById('splits-grid');
+      grid.innerHTML = '';
+      GATE_IDS.forEach(id => {
+        const exists = pistaData.porte.some(p => p.id === id);
+        const val = splitValues[id];
+        const card = document.createElement('div');
+        card.className = 'split-card' + (val !== undefined ? ' hit' : '');
+        card.style.opacity = exists ? '1' : '0.3';
+        card.innerHTML = `<div class="split-name">${id}</div><div class="split-val">${val !== undefined ? msToShort(val) : '--'}</div>`;
+        grid.appendChild(card);
+      });
+    }
+
+    function msToTime(s) {
+      const tot = Math.max(0, Math.round(s));
+      const ms = tot % 1000;
+      const secs = Math.floor(tot / 1000) % 60;
+      const mins = Math.floor(tot / 60000);
+      return (mins < 10 ? '0' : '') + mins + ':' +
+             (secs < 10 ? '0' : '') + secs + '.' +
+             (ms < 100 ? (ms < 10 ? '00' : '0') : '') + ms;
+    }
+
+    function msToShort(s) {
+      return (Math.max(0, s) / 1000).toFixed(3);
+    }
+
+    function logMsg(tag, text, cls = '') {
+      const box = document.getElementById('log-box');
+      const div = document.createElement('div');
+      div.className = 'log-entry';
+      div.innerHTML = `<span class="tag ${cls}">[${tag}]</span> ${text}`;
+      box.prepend(div);
+    }
+
+    function toggleMode() {
+      if (!isLiveMode) {
+        const url = document.getElementById('cfg-url').value.trim();
+        const code = document.getElementById('cfg-codice').value.trim();
+        if (!url || !code) {
+          alert('Per attivare la modalità LIVE inserisci prima il CODICE SCUDERIA e il MASTER_URL del tuo Apps Script.');
+          return;
+        }
+      }
+      isLiveMode = !isLiveMode;
+      const btn = document.getElementById('mode-btn');
+      const txt = document.getElementById('mode-text');
+      if (isLiveMode) {
+        btn.classList.add('live');
+        txt.innerText = 'LIVE -> SHEETS';
+        logMsg('LIVE', 'Modalità invio reale ATTIVA.');
+      } else {
+        btn.classList.remove('live');
+        txt.innerText = 'TEST / DRY-RUN';
+        logMsg('TEST', 'Modalità TEST attiva (nessun invio remoto).', 'test');
+      }
+    }
+
+    // =========================================================================
+    // 📤 PAYLOAD COMPATIBILE CON CRONOPRO / GOOGLE SHEETS + CODA OFFLINE
+    // =========================================================================
+    function getQueue() {
+      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; }
+    }
+    function saveQueue(q) {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+      updateQueueUI();
+    }
+    function updateQueueUI() {
+      document.getElementById('queue-info').innerText = 'CODA OFFLINE: ' + getQueue().length;
+    }
+
+    async function inviaEventoCronoPro(tipo, colSplit, durataMs, durataSplitMs) {
+      const payload = {
+        action: "registraDato",
+        tipo: tipo,
+        colSplit: colSplit,
+        durataMs: Math.round(durataMs),
+        durataSplitMs: Math.round(durataSplitMs || 0),
+        pilota: document.getElementById('cfg-pilota').value.trim().toUpperCase() || "PILOTA",
+        sessione: document.getElementById('cfg-sessione').value.trim().toUpperCase() || "TEST GPS",
+        categoria: document.getElementById('cfg-categoria').value.trim().toUpperCase() || "KART",
+        circuito: pistaData.circuito || "PISTA",
+        meccanico: "GPS AUTO",
+        notaVocale: "GPS 25HZ",
+        codiceScuderia: document.getElementById('cfg-codice').value.trim()
+      };
+
+      if (!isLiveMode) {
+        logMsg('TEST', `${tipo} S${colSplit || '-'} • ${payload.durataMs}ms → ${JSON.stringify(payload)}`, 'test');
+        return;
+      }
+
+      const url = document.getElementById('cfg-url').value.trim();
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        logMsg('INVIATO', `${tipo} S${colSplit || '-'} • ${msToTime(durataMs)} inviato a Google Sheets.`);
+      } catch (err) {
+        const q = getQueue();
+        q.push(payload);
+        saveQueue(q);
+        logMsg('OFFLINE', `Rete assente: ${tipo} salvato in coda locale (${q.length}).`, 'err');
+      }
+    }
+
+    // =========================================================================
+    // 🧮 ALGORITMO DI TAGLIO LINEA + INTERPOLAZIONE LINEARE
+    // =========================================================================
+    function checkLineCrossing(a, b, gate) {
+      const x1 = a.lng, y1 = a.lat;
+      const x2 = b.lng, y2 = b.lat;
+      const x3 = gate.p1.lng, y3 = gate.p1.lat;
+      const x4 = gate.p2.lng, y4 = gate.p2.lat;
+
+      const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      if (Math.abs(denom) < 1e-12) return null;
+
+      const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+      const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+
+      return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? t : null;
+    }
+
+    // =========================================================================
+    // 🏎️ SIMULATORE 25 HZ (Per testare tutto senza hardware)
+    // =========================================================================
+    function toggleSimulazione() {
+      const btn = document.getElementById('sim-btn');
+      if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+        btn.classList.remove('running');
+        btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 25 HZ';
+        document.getElementById('status-line').innerText = 'SIMULAZIONE FERMATA';
+        return;
+      }
+
+      const orderedGates = pistaData.porte;
+      if (!orderedGates || orderedGates.length < 2) {
+        return alert('Configura prima almeno S/F e uno split in mappa.html!');
+      }
+
+      const centers = orderedGates.map(g => ({
+        lat: (g.p1.lat + g.p2.lat) / 2,
+        lng: (g.p1.lng + g.p2.lng) / 2
+      }));
+      const path = [...centers, centers[0]];
+
+      const samples = [];
+      const dtMs = 40; // 25 Hz
+      let simTime = 0;
+      const stepsPerLeg = 140;
+
+      for (let i = 0; i < path.length - 1; i++) {
+        const pA = path[i];
+        const pB = path[i + 1];
+        const startRatio = (i === 0) ? -0.05 : 0;
+        const endRatio = (i === path.length - 2) ? 1.05 : 1;
+        for (let s = 0; s < stepsPerLeg; s++) {
+          const frac = startRatio + (s / stepsPerLeg) * (endRatio - startRatio);
+          samples.push({
+            lat: pA.lat + (pB.lat - pA.lat) * frac,
+            lng: pA.lng + (pB.lng - pA.lng) * frac,
+            t: simTime
+          });
+          simTime += dtMs;
+        }
+      }
+
+      btn.classList.add('running');
+      btn.innerHTML = '<i class="fa-solid fa-stop"></i> STOP';
+      splitValues = {};
+      renderSplits();
+
+      let idx = 1;
+      let lapStartMs = null;
+      let lastSplitMs = null;
+      const lastHitGate = {};
+      document.getElementById('status-line').innerText = 'SIMULAZIONE 25 HZ IN CORSO...';
+
+      simTimer = setInterval(() => {
+        if (idx >= samples.length) {
+          clearInterval(simTimer);
+          simTimer = null;
+          btn.classList.remove('running');
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 25 HZ';
+          return;
+        }
+
+        const prev = samples[idx - 1];
+        const curr = samples[idx];
+
+        orderedGates.forEach(gate => {
+          const frac = checkLineCrossing(prev, curr, gate);
+          if (frac === null) return;
+          const crossTimeMs = prev.t + frac * (curr.t - prev.t);
+          if (lastHitGate[gate.id] !== undefined && (crossTimeMs - lastHitGate[gate.id]) < 2000) return;
+          lastHitGate[gate.id] = crossTimeMs;
+
+          if (gate.id === 'SF') {
+            if (lapStartMs === null) {
+              lapStartMs = crossTimeMs;
+              lastSplitMs = crossTimeMs;
+              document.getElementById('status-line').innerText = 'PARTENZA! TAGLIATO S/F';
+              logMsg('START', 'Rilevato passaggio iniziale su S/F.');
+            } else {
+              const lapDur = crossTimeMs - lapStartMs;
+              const lastSect = crossTimeMs - lastSplitMs;
+              document.getElementById('lap-time').innerText = msToTime(lapDur);
+              document.getElementById('status-line').innerText = `LAP COMPLETATO: ${msToTime(lapDur)}`;
+              inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
+              lapStartMs = crossTimeMs;
+              lastSplitMs = crossTimeMs;
+            }
+          } else if (lapStartMs !== null) {
+            const splitDur = crossTimeMs - lastSplitMs;
+            lastSplitMs = crossTimeMs;
+            splitValues[gate.id] = splitDur;
+            const colNum = parseInt(gate.id.replace('S', ''), 10) || 1;
+            document.getElementById('status-line').innerText = `${gate.nome}: ${msToTime(splitDur)}`;
+            inviaEventoCronoPro('Split', colNum, splitDur, 0);
+            renderSplits();
+          }
+        });
+        idx++;
+      }, 20);
+    }
+
+    function resetSessione() {
+      if (simTimer) toggleSimulazione();
+      splitValues = {};
+      document.getElementById('lap-time').innerText = '00:00.000';
+      document.getElementById('status-line').innerText = 'RESET EFFETTUATO';
+      document.getElementById('log-box').innerHTML = '';
+      renderSplits();
+    }
+
+    loadTrack();
+  </script>
+</body>
+</html>
