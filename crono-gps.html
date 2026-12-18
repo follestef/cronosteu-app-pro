@@ -67,7 +67,7 @@
       background: #0b0b0b;
       border-bottom: 1px solid #222;
     }
-    .config-row input, .config-row select {
+    .config-row input {
       height: 34px;
       background: #161616;
       border: 1px solid #333;
@@ -120,7 +120,7 @@
     /* DISPLAY PRINCIPALE LAP */
     .lap-display {
       text-align: center;
-      padding: 12px 10px 8px;
+      padding: 10px 10px 6px;
       background: #000;
     }
     .lap-label {
@@ -134,9 +134,20 @@
       font-family: monospace;
       font-size: 46px;
       font-weight: 900;
-      color: #00e676;
+      color: #fff;
       line-height: 1.05;
       margin: 2px 0;
+    }
+    #lap-time.color-best { color: #00e676; }
+    #lap-time.color-close { color: #ffffff; }
+    #lap-time.color-slow { color: #ff9100; }
+
+    #lap-meta {
+      font-family: monospace;
+      font-size: 11px;
+      color: #888;
+      font-weight: 800;
+      margin-bottom: 2px;
     }
     #status-line {
       font-family: monospace;
@@ -156,19 +167,31 @@
     }
     .split-card {
       background: #141414;
-      border: 1px solid #2a2a2a;
+      border: 2px solid #2a2a2a;
       border-radius: 9px;
       padding: 6px 4px;
       text-align: center;
     }
-    .split-card.hit {
-      border-color: #00e5ff;
-      background: #102027;
+    .split-card.color-best {
+      border-color: #00e676;
+      background: rgba(0, 230, 118, 0.14);
     }
+    .split-card.color-best .split-val { color: #00e676; }
+    .split-card.color-close {
+      border-color: #ffffff;
+      background: rgba(255, 255, 255, 0.10);
+    }
+    .split-card.color-close .split-val { color: #ffffff; }
+    .split-card.color-slow {
+      border-color: #ff9100;
+      background: rgba(255, 145, 0, 0.14);
+    }
+    .split-card.color-slow .split-val { color: #ff9100; }
+
     .split-name {
       font-family: monospace;
       font-size: 10px;
-      color: #888;
+      color: #aaa;
       font-weight: 900;
     }
     .split-val {
@@ -177,6 +200,13 @@
       font-weight: 900;
       color: #fff;
       margin-top: 2px;
+    }
+    .split-delta {
+      font-family: monospace;
+      font-size: 9px;
+      font-weight: 800;
+      color: #bbb;
+      min-height: 11px;
     }
 
     /* BOTTONI AZIONE */
@@ -257,22 +287,23 @@
   <div class="lap-display">
     <div class="lap-label">ULTIMO GIRO RILEVATO</div>
     <div id="lap-time">00:00.000</div>
-    <div id="status-line">PRONTO — CARICA UNA PISTA O PREMI SIMULA</div>
+    <div id="lap-meta">BEST: -- • GIRO: 0</div>
+    <div id="status-line">PRONTO — VERDE: BEST | BIANCO: ≤0.100s | ARANCIONE: &gt;0.100s</div>
   </div>
 
   <div class="splits-grid" id="splits-grid"></div>
 
   <div class="actions-row">
     <button class="btn-action btn-sim" id="sim-btn" onclick="toggleSimulazione()">
-      <i class="fa-solid fa-play"></i> SIMULA 25 HZ
+      <i class="fa-solid fa-play"></i> SIMULA 3 GIRI
     </button>
     <button class="btn-action btn-reset" onclick="resetSessione()">
-      <i class="fa-solid fa-rotate-left"></i> RESET / SVUOTA LOG
+      <i class="fa-solid fa-rotate-left"></i> RESET / SVUOTA
     </button>
   </div>
 
   <div class="log-box" id="log-box">
-    <div class="log-entry"><span class="tag test">[INFO]</span> Sistema pronto. Modalità TEST attiva: nessun dato viene inviato al foglio Google Sheets.</div>
+    <div class="log-entry"><span class="tag test">[INFO]</span> Sistema pronto. Logica colori: Verde = Best, Bianco = entro 0.100s, Arancione = oltre 0.100s.</div>
   </div>
 
   <script>
@@ -294,7 +325,14 @@
     let pistaData = DEFAULT_FRANCIACORTA;
     let isLiveMode = false;
     let simTimer = null;
-    let splitValues = {};
+
+    let splitValues = {};   // Ultimo tempo per ogni split
+    let splitDeltas = {};   // Delta rispetto al best precedente
+    let splitColors = {};   // 'color-best' | 'color-close' | 'color-slow'
+    let bestSplits = {};    // Best assoluto della sessione per ogni split
+    let bestLapMs = null;
+    let lapCount = 0;
+
     const QUEUE_KEY = 'cronopro_gps_offline_queue';
 
     function loadTrack() {
@@ -310,16 +348,40 @@
       updateQueueUI();
     }
 
+    // Regola colori: Verde = migliore, Bianco = dentro 0.100s (100ms), Arancione = oltre 0.100s
+    function valutaColore(valMs, bestRefMs) {
+      if (bestRefMs === undefined || bestRefMs === null || valMs <= bestRefMs) {
+        return { cls: 'color-best', deltaMs: (bestRefMs === undefined || bestRefMs === null) ? 0 : (valMs - bestRefMs), isNewBest: true };
+      }
+      const delta = valMs - bestRefMs;
+      if (delta <= 100) {
+        return { cls: 'color-close', deltaMs: delta, isNewBest: false };
+      }
+      return { cls: 'color-slow', deltaMs: delta, isNewBest: false };
+    }
+
+    function formatDelta(deltaMs) {
+      if (deltaMs === 0) return 'BEST';
+      const sign = deltaMs > 0 ? '+' : '-';
+      return sign + (Math.abs(deltaMs) / 1000).toFixed(3);
+    }
+
     function renderSplits() {
       const grid = document.getElementById('splits-grid');
       grid.innerHTML = '';
       GATE_IDS.forEach(id => {
         const exists = pistaData.porte.some(p => p.id === id);
         const val = splitValues[id];
+        const cls = splitColors[id] || '';
+        const dlt = splitDeltas[id];
         const card = document.createElement('div');
-        card.className = 'split-card' + (val !== undefined ? ' hit' : '');
+        card.className = 'split-card ' + cls;
         card.style.opacity = exists ? '1' : '0.3';
-        card.innerHTML = `<div class="split-name">${id}</div><div class="split-val">${val !== undefined ? msToShort(val) : '--'}</div>`;
+        card.innerHTML = `
+          <div class="split-name">${id}</div>
+          <div class="split-val">${val !== undefined ? msToShort(val) : '--'}</div>
+          <div class="split-delta">${dlt !== undefined ? dlt : ''}</div>
+        `;
         grid.appendChild(card);
       });
     }
@@ -369,9 +431,6 @@
       }
     }
 
-    // =========================================================================
-    // 📤 PAYLOAD COMPATIBILE CON CRONOPRO / GOOGLE SHEETS + CODA OFFLINE
-    // =========================================================================
     function getQueue() {
       try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; }
     }
@@ -421,9 +480,6 @@
       }
     }
 
-    // =========================================================================
-    // 🧮 ALGORITMO DI TAGLIO LINEA + INTERPOLAZIONE LINEARE
-    // =========================================================================
     function checkLineCrossing(a, b, gate) {
       const x1 = a.lng, y1 = a.lat;
       const x2 = b.lng, y2 = b.lat;
@@ -439,16 +495,14 @@
       return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? t : null;
     }
 
-    // =========================================================================
-    // 🏎️ SIMULATORE 25 HZ (Per testare tutto senza hardware)
-    // =========================================================================
+    // Simulatore di 3 giri con piccole variazioni per vedere verde / bianco / arancione
     function toggleSimulazione() {
       const btn = document.getElementById('sim-btn');
       if (simTimer) {
         clearInterval(simTimer);
         simTimer = null;
         btn.classList.remove('running');
-        btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 25 HZ';
+        btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 3 GIRI';
         document.getElementById('status-line').innerText = 'SIMULAZIONE FERMATA';
         return;
       }
@@ -462,46 +516,51 @@
         lat: (g.p1.lat + g.p2.lat) / 2,
         lng: (g.p1.lng + g.p2.lng) / 2
       }));
-      const path = [...centers, centers[0]];
 
+      const totalLaps = 3;
       const samples = [];
-      const dtMs = 40; // 25 Hz
       let simTime = 0;
-      const stepsPerLeg = 140;
 
-      for (let i = 0; i < path.length - 1; i++) {
-        const pA = path[i];
-        const pB = path[i + 1];
-        const startRatio = (i === 0) ? -0.05 : 0;
-        const endRatio = (i === path.length - 2) ? 1.05 : 1;
-        for (let s = 0; s < stepsPerLeg; s++) {
-          const frac = startRatio + (s / stepsPerLeg) * (endRatio - startRatio);
-          samples.push({
-            lat: pA.lat + (pB.lat - pA.lat) * frac,
-            lng: pA.lng + (pB.lng - pA.lng) * frac,
-            t: simTime
-          });
-          simTime += dtMs;
+      for (let lap = 0; lap < totalLaps; lap++) {
+        const path = [...centers, centers[0]];
+        for (let i = 0; i < path.length - 1; i++) {
+          const pA = path[i];
+          const pB = path[i + 1];
+          // Variazione realistica tra un giro e l'altro per testare <=100ms e >100ms
+          const jitterMs = (lap === 0) ? 0 : (Math.random() * 420 - 140);
+          const steps = 100;
+          const dt = Math.max(25, (4000 + jitterMs) / steps);
+          const startRatio = (i === 0 && lap === 0) ? -0.05 : 0;
+          const endRatio = (i === path.length - 2) ? 1.05 : 1;
+
+          for (let s = 0; s < steps; s++) {
+            const frac = startRatio + (s / steps) * (endRatio - startRatio);
+            samples.push({
+              lat: pA.lat + (pB.lat - pA.lat) * frac,
+              lng: pA.lng + (pB.lng - pA.lng) * frac,
+              t: simTime
+            });
+            simTime += dt;
+          }
         }
       }
 
       btn.classList.add('running');
       btn.innerHTML = '<i class="fa-solid fa-stop"></i> STOP';
-      splitValues = {};
-      renderSplits();
+      document.getElementById('status-line').innerText = 'SIMULAZIONE 3 GIRI (25 HZ) IN CORSO...';
 
       let idx = 1;
       let lapStartMs = null;
       let lastSplitMs = null;
       const lastHitGate = {};
-      document.getElementById('status-line').innerText = 'SIMULAZIONE 25 HZ IN CORSO...';
 
       simTimer = setInterval(() => {
         if (idx >= samples.length) {
           clearInterval(simTimer);
           simTimer = null;
           btn.classList.remove('running');
-          btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 25 HZ';
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 3 GIRI';
+          document.getElementById('status-line').innerText = 'SIMULAZIONE COMPLETATA (3 GIRI)';
           return;
         }
 
@@ -522,10 +581,19 @@
               document.getElementById('status-line').innerText = 'PARTENZA! TAGLIATO S/F';
               logMsg('START', 'Rilevato passaggio iniziale su S/F.');
             } else {
+              lapCount++;
               const lapDur = crossTimeMs - lapStartMs;
               const lastSect = crossTimeMs - lastSplitMs;
-              document.getElementById('lap-time').innerText = msToTime(lapDur);
-              document.getElementById('status-line').innerText = `LAP COMPLETATO: ${msToTime(lapDur)}`;
+
+              const resLap = valutaColore(lapDur, bestLapMs);
+              if (resLap.isNewBest) bestLapMs = lapDur;
+
+              const lapEl = document.getElementById('lap-time');
+              lapEl.innerText = msToTime(lapDur);
+              lapEl.className = resLap.cls;
+              document.getElementById('lap-meta').innerText = `BEST: ${msToTime(bestLapMs)} • GIRO: ${lapCount}`;
+              document.getElementById('status-line').innerText = `LAP ${lapCount}: ${msToTime(lapDur)} (${formatDelta(resLap.deltaMs)})`;
+
               inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
               lapStartMs = crossTimeMs;
               lastSplitMs = crossTimeMs;
@@ -533,21 +601,36 @@
           } else if (lapStartMs !== null) {
             const splitDur = crossTimeMs - lastSplitMs;
             lastSplitMs = crossTimeMs;
+
+            const resSplit = valutaColore(splitDur, bestSplits[gate.id]);
+            if (resSplit.isNewBest) bestSplits[gate.id] = splitDur;
+
             splitValues[gate.id] = splitDur;
+            splitColors[gate.id] = resSplit.cls;
+            splitDeltas[gate.id] = formatDelta(resSplit.deltaMs);
+
             const colNum = parseInt(gate.id.replace('S', ''), 10) || 1;
-            document.getElementById('status-line').innerText = `${gate.nome}: ${msToTime(splitDur)}`;
+            document.getElementById('status-line').innerText = `${gate.nome}: ${msToTime(splitDur)} (${splitDeltas[gate.id]})`;
             inviaEventoCronoPro('Split', colNum, splitDur, 0);
             renderSplits();
           }
         });
         idx++;
-      }, 20);
+      }, 16);
     }
 
     function resetSessione() {
       if (simTimer) toggleSimulazione();
       splitValues = {};
-      document.getElementById('lap-time').innerText = '00:00.000';
+      splitDeltas = {};
+      splitColors = {};
+      bestSplits = {};
+      bestLapMs = null;
+      lapCount = 0;
+      const lapEl = document.getElementById('lap-time');
+      lapEl.innerText = '00:00.000';
+      lapEl.className = '';
+      document.getElementById('lap-meta').innerText = 'BEST: -- • GIRO: 0';
       document.getElementById('status-line').innerText = 'RESET EFFETTUATO';
       document.getElementById('log-box').innerHTML = '';
       renderSplits();
