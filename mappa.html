@@ -303,7 +303,8 @@
       bar.innerHTML = lapChip + ordered.map(g => {
         const hitTime = hits[g.id];
         if (hitTime !== undefined) {
-          return `<span class="split-chip hit" style="background:g.color;">{g.label}: ${msToTime(hitTime)}</span>`;
+        /*  return `<span class="split-chip hit" style="background:g.color;">{g.label}: ${msToTime(hitTime)}</span>`;*/
+return `<span class="split-chip hit" style="background:${g.color};">${g.label}: ${msToTime(hitTime)}</span>`; 
         }
         return `<span class="split-chip">${g.label}: --</span>`;
       }).join('') + lastChip;
