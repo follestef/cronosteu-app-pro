@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>CronoPro GPS — Live Muretto</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
@@ -20,13 +20,13 @@
       overflow: hidden;
     }
 
-    /* TOP BAR */
+    /* TOP BAR CON SAFE AREA IPHONE */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: 6px 8px;
+      padding: calc(14px + env(safe-area-inset-top)) 8px 6px;
       background: #111;
       border-bottom: 1px solid #2b2b2b;
     }
@@ -253,7 +253,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      padding: 8px;
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
       background: #0b0b0b;
       border-top: 1px solid #222;
     }
@@ -386,6 +386,12 @@
     let lapCount = 0;
     let clearSplitsTimer = null;
 
+    // Stato condiviso per il motore GPS reale (25 Hz) e per la simulazione
+    let gpsPrevSample = null;
+    let gpsLapStartMs = null;
+    let gpsLastSplitMs = null;
+    let gpsLastHitGate = {};
+
     function loadConfig() {
       let cfg = {};
       try {
@@ -443,7 +449,6 @@
       return splitIds[splitIds.length - 1] + '→SF';
     }
 
-    // Calcola l'IDEAL LAP sommando il Best di ogni split tracciato + Best dell'ultimo settore (LAST)
     function computeIdealLapMs() {
       const activeIds = getActiveSplitIds();
       const neededKeys = [...activeIds, 'LAST'];
@@ -463,7 +468,6 @@
         `BEST: ${bestStr} • <span class="ideal-val">IDEAL: ${idealStr}</span> • GIRO: ${lapCount}`;
     }
 
-    // Verde = migliore, Bianco = entro 0.100s (100ms), Arancione = oltre 0.100s
     function valutaColore(valMs, bestRefMs) {
       if (bestRefMs === undefined || bestRefMs === null || valMs <= bestRefMs) {
         return { cls: 'color-best', deltaMs: (bestRefMs === undefined || bestRefMs === null) ? 0 : (valMs - bestRefMs), isNewBest: true };
@@ -681,6 +685,95 @@
       return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? t : null;
     }
 
+    // PONTE HARDWARE 25 Hz: chiama questa funzione per ogni punto ricevuto dall'ESP32/GPS
+    function riceviPuntoGPS(lat, lng, timestampMs) {
+      const curr = { lat: Number(lat), lng: Number(lng), t: Number(timestampMs) };
+      if (!gpsPrevSample) {
+        gpsPrevSample = curr;
+        return;
+      }
+
+      const prev = gpsPrevSample;
+      const orderedGates = pistaData.porte || [];
+
+      orderedGates.forEach(gate => {
+        const frac = checkLineCrossing(prev, curr, gate);
+        if (frac === null) return;
+        const crossTimeMs = prev.t + frac * (curr.t - prev.t);
+        if (gpsLastHitGate[gate.id] !== undefined && (crossTimeMs - gpsLastHitGate[gate.id]) < 2000) return;
+        gpsLastHitGate[gate.id] = crossTimeMs;
+
+        if (gate.id === 'SF') {
+          if (gpsLapStartMs === null) {
+            gpsLapStartMs = crossTimeMs;
+            gpsLastSplitMs = crossTimeMs;
+            document.getElementById('status-line').innerText = 'PARTENZA! TAGLIATO S/F';
+            logMsg('START', 'Rilevato passaggio iniziale su S/F.');
+          } else {
+            lapCount++;
+            const lapDur = crossTimeMs - gpsLapStartMs;
+            const lastSect = crossTimeMs - gpsLastSplitMs;
+
+            const resLap = valutaColore(lapDur, bestLapMs);
+            if (resLap.isNewBest) bestLapMs = lapDur;
+
+            const resLast = valutaColore(lastSect, bestSplits['LAST']);
+            if (resLast.isNewBest) bestSplits['LAST'] = lastSect;
+            splitValues['LAST'] = lastSect;
+            splitColors['LAST'] = resLast.cls;
+            splitDeltas['LAST'] = formatDelta(resLast.deltaMs);
+            renderSplits();
+
+            const lapEl = document.getElementById('lap-time');
+            lapEl.innerText = msToTime(lapDur);
+            lapEl.className = resLap.cls;
+            updateLapMeta();
+            document.getElementById('status-line').innerText = `LAP ${lapCount}: ${msToTime(lapDur)} • ${getLastSplitLabel()}: ${msToShort(lastSect)}`;
+
+            inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
+
+            if (clearSplitsTimer) clearTimeout(clearSplitsTimer);
+            clearSplitsTimer = setTimeout(() => {
+              splitValues = {};
+              splitDeltas = {};
+              splitColors = {};
+              renderSplits();
+              logMsg('UI', 'Split azzerati dopo 2 secondi.');
+            }, 2000);
+
+            gpsLapStartMs = crossTimeMs;
+            gpsLastSplitMs = crossTimeMs;
+          }
+        } else if (gpsLapStartMs !== null) {
+          if (clearSplitsTimer) {
+            clearTimeout(clearSplitsTimer);
+            clearSplitsTimer = null;
+            splitValues = {};
+            splitDeltas = {};
+            splitColors = {};
+          }
+
+          const splitDur = crossTimeMs - gpsLastSplitMs;
+          gpsLastSplitMs = crossTimeMs;
+
+          const resSplit = valutaColore(splitDur, bestSplits[gate.id]);
+          if (resSplit.isNewBest) bestSplits[gate.id] = splitDur;
+
+          splitValues[gate.id] = splitDur;
+          splitColors[gate.id] = resSplit.cls;
+          splitDeltas[gate.id] = formatDelta(resSplit.deltaMs);
+
+          const colNum = parseInt(gate.id.replace('S', ''), 10) || 1;
+          document.getElementById('status-line').innerText = `${gate.nome}: ${msToTime(splitDur)} (${splitDeltas[gate.id]})`;
+          inviaEventoCronoPro('Split', colNum, splitDur, 0);
+          renderSplits();
+          updateLapMeta();
+        }
+      });
+
+      gpsPrevSample = curr;
+    }
+
     function toggleSimulazione() {
       const btn = document.getElementById('sim-btn');
       if (simTimer) {
@@ -729,15 +822,16 @@
         }
       }
 
+      gpsPrevSample = null;
+      gpsLapStartMs = null;
+      gpsLastSplitMs = null;
+      gpsLastHitGate = {};
+
       btn.classList.add('running');
       btn.innerHTML = '<i class="fa-solid fa-stop"></i> STOP';
       document.getElementById('status-line').innerText = 'SIMULAZIONE 3 GIRI (25 HZ)...';
 
-      let idx = 1;
-      let lapStartMs = null;
-      let lastSplitMs = null;
-      const lastHitGate = {};
-
+      let idx = 0;
       simTimer = setInterval(() => {
         if (idx >= samples.length) {
           clearInterval(simTimer);
@@ -747,85 +841,8 @@
           document.getElementById('status-line').innerText = 'SIMULAZIONE COMPLETATA (3 GIRI)';
           return;
         }
-
-        const prev = samples[idx - 1];
-        const curr = samples[idx];
-
-        orderedGates.forEach(gate => {
-          const frac = checkLineCrossing(prev, curr, gate);
-          if (frac === null) return;
-          const crossTimeMs = prev.t + frac * (curr.t - prev.t);
-          if (lastHitGate[gate.id] !== undefined && (crossTimeMs - lastHitGate[gate.id]) < 2000) return;
-          lastHitGate[gate.id] = crossTimeMs;
-
-          if (gate.id === 'SF') {
-            if (lapStartMs === null) {
-              lapStartMs = crossTimeMs;
-              lastSplitMs = crossTimeMs;
-              document.getElementById('status-line').innerText = 'PARTENZA! TAGLIATO S/F';
-              logMsg('START', 'Rilevato passaggio iniziale su S/F.');
-            } else {
-              lapCount++;
-              const lapDur = crossTimeMs - lapStartMs;
-              const lastSect = crossTimeMs - lastSplitMs;
-
-              const resLap = valutaColore(lapDur, bestLapMs);
-              if (resLap.isNewBest) bestLapMs = lapDur;
-
-              const resLast = valutaColore(lastSect, bestSplits['LAST']);
-              if (resLast.isNewBest) bestSplits['LAST'] = lastSect;
-              splitValues['LAST'] = lastSect;
-              splitColors['LAST'] = resLast.cls;
-              splitDeltas['LAST'] = formatDelta(resLast.deltaMs);
-              renderSplits();
-
-              const lapEl = document.getElementById('lap-time');
-              lapEl.innerText = msToTime(lapDur);
-              lapEl.className = resLap.cls;
-              updateLapMeta();
-              document.getElementById('status-line').innerText = `LAP ${lapCount}: ${msToTime(lapDur)} • ${getLastSplitLabel()}: ${msToShort(lastSect)}`;
-
-              inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
-
-              if (clearSplitsTimer) clearTimeout(clearSplitsTimer);
-              clearSplitsTimer = setTimeout(() => {
-                splitValues = {};
-                splitDeltas = {};
-                splitColors = {};
-                renderSplits();
-                logMsg('UI', 'Split azzerati dopo 2 secondi.');
-              }, 2000);
-
-              lapStartMs = crossTimeMs;
-              lastSplitMs = crossTimeMs;
-            }
-          } else if (lapStartMs !== null) {
-            // Se stavamo ancora aspettando la pulizia del giro precedente, pulisci SUBITO tutto prima di scrivere il nuovo S1
-            if (clearSplitsTimer) {
-              clearTimeout(clearSplitsTimer);
-              clearSplitsTimer = null;
-              splitValues = {};
-              splitDeltas = {};
-              splitColors = {};
-            }
-
-            const splitDur = crossTimeMs - lastSplitMs;
-            lastSplitMs = crossTimeMs;
-
-            const resSplit = valutaColore(splitDur, bestSplits[gate.id]);
-            if (resSplit.isNewBest) bestSplits[gate.id] = splitDur;
-
-            splitValues[gate.id] = splitDur;
-            splitColors[gate.id] = resSplit.cls;
-            splitDeltas[gate.id] = formatDelta(resSplit.deltaMs);
-
-            const colNum = parseInt(gate.id.replace('S', ''), 10) || 1;
-            document.getElementById('status-line').innerText = `${gate.nome}: ${msToTime(splitDur)} (${splitDeltas[gate.id]})`;
-            inviaEventoCronoPro('Split', colNum, splitDur, 0);
-            renderSplits();
-            updateLapMeta();
-          }
-        });
+        const pt = samples[idx];
+        riceviPuntoGPS(pt.lat, pt.lng, pt.t);
         idx++;
       }, 16);
     }
@@ -836,6 +853,10 @@
         clearTimeout(clearSplitsTimer);
         clearSplitsTimer = null;
       }
+      gpsPrevSample = null;
+      gpsLapStartMs = null;
+      gpsLastSplitMs = null;
+      gpsLastHitGate = {};
       splitValues = {};
       splitDeltas = {};
       splitColors = {};
