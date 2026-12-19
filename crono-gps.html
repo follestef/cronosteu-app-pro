@@ -799,10 +799,13 @@
               lapStartMs = crossTimeMs;
               lastSplitMs = crossTimeMs;
             }
-          } else if (lapStartMs !== null) {
+          } else // Se stavamo ancora aspettando la pulizia del giro precedente, pulisci SUBITO tutto prima di scrivere il nuovo S1
             if (clearSplitsTimer) {
               clearTimeout(clearSplitsTimer);
               clearSplitsTimer = null;
+              splitValues = {};
+              splitDeltas = {};
+              splitColors = {};
             }
 
             const splitDur = crossTimeMs - lastSplitMs;
