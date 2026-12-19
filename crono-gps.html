@@ -306,4 +306,566 @@
   <div class="topbar">
     <a class="btn-link" href="index.html"><i class="fa-solid fa-arrow-left"></i> MENU</a>
     <div class="track-badge" id="track-badge">PISTA: --</div>
-    <a class="btn-link" href="mappa.html
+    <a class="btn-link" href="mappa.html"><i class="fa-solid fa-map"></i> MAPPA</a>
+  </div>
+
+  <div class="config-row">
+    <input type="text" id="cfg-pilota" value="ROSSI" placeholder="PILOTA" onchange="saveConfig()">
+    <input type="text" id="cfg-sessione" value="PROVE LIBERE" placeholder="SESSIONE" onchange="saveConfig()">
+    <input type="text" id="cfg-categoria" value="X30 MASTER" placeholder="CATEGORIA" onchange="saveConfig()">
+  </div>
+  <div class="config-row" style="padding-top:0; grid-template-columns: 1fr 2fr;">
+    <input type="text" id="cfg-codice" value="" placeholder="CODICE SCUDERIA" onchange="saveConfig()">
+    <input type="text" id="cfg-url" value="" placeholder="MASTER_URL Apps Script (/exec)" onchange="saveConfig()">
+  </div>
+
+  <div class="mode-bar">
+    <button class="mode-pill" id="mode-btn" onclick="toggleMode()">
+      <i class="fa-solid fa-flask"></i> <span id="mode-text">TEST</span>
+    </button>
+    <div class="queue-info" id="queue-info" onclick="retryQueue(true)" title="Tocca per forzare l'invio della coda offline">CODA: 0</div>
+    <button class="btn-log-toggle" onclick="toggleLog()">
+      <i class="fa-solid fa-terminal"></i> LOG
+    </button>
+  </div>
+
+  <div class="lap-display">
+    <div class="lap-label">ULTIMO GIRO RILEVATO</div>
+    <div id="lap-time">00:00.000</div>
+    <div id="lap-meta">BEST: -- • <span class="ideal-val">IDEAL: --</span> • GIRO: 0</div>
+    <div id="status-line">VERDE: BEST | BIANCO: ≤0.100s | ARANCIONE: &gt;0.100s</div>
+  </div>
+
+  <div class="splits-grid" id="splits-grid"></div>
+
+  <div class="log-box" id="log-box">
+    <div class="log-entry"><span class="tag test">[INFO]</span> Modalità TEST attiva. Premi LOG per nascondere questo riquadro.</div>
+  </div>
+
+  <div class="actions-row">
+    <button class="btn-action btn-sim" id="sim-btn" onclick="toggleSimulazione()">
+      <i class="fa-solid fa-play"></i> SIMULA 3 GIRI
+    </button>
+    <button class="btn-action btn-reset" onclick="resetSessione()">
+      <i class="fa-solid fa-rotate-left"></i> RESET
+    </button>
+  </div>
+
+  <script>
+    const DEFAULT_MASTER_URL = "";
+    const DEFAULT_CODICE_SCUDERIA = "";
+
+    const GATE_IDS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'];
+    const DEFAULT_FRANCIACORTA = {
+      circuito: "FRANCIACORTA",
+      porte: [
+        { id: "SF", nome: "S/F", colore: "#00e676", p1: { lat: 45.515309, lng: 10.002966 }, p2: { lat: 45.515207, lng: 10.002961 } },
+        { id: "S1", nome: "S1",  colore: "#00e5ff", p1: { lat: 45.515917, lng: 10.003379 }, p2: { lat: 45.515823, lng: 10.003508 } },
+        { id: "S2", nome: "S2",  colore: "#ffeb3b", p1: { lat: 45.516695, lng: 10.004312 }, p2: { lat: 45.516593, lng: 10.004414 } },
+        { id: "S3", nome: "S3",  colore: "#ff9100", p1: { lat: 45.516443, lng: 10.004956 }, p2: { lat: 45.516338, lng: 10.004935 } },
+        { id: "S4", nome: "S4",  colore: "#e040fb", p1: { lat: 45.515842, lng: 10.004350 }, p2: { lat: 45.515808, lng: 10.004468 } },
+        { id: "S5", nome: "S5",  colore: "#40c4ff", p1: { lat: 45.515555, lng: 10.005417 }, p2: { lat: 45.515541, lng: 10.005557 } },
+        { id: "S6", nome: "S6",  colore: "#b2ff59", p1: { lat: 45.515652, lng: 10.005069 }, p2: { lat: 45.515618, lng: 10.005168 } },
+        { id: "S7", nome: "S7",  colore: "#ff5252", p1: { lat: 45.515570, lng: 10.004581 }, p2: { lat: 45.515545, lng: 10.004685 } }
+      ]
+    };
+
+    const CONFIG_KEY = 'cronopro_gps_config';
+    const QUEUE_KEY = 'cronopro_gps_offline_queue';
+
+    let pistaData = DEFAULT_FRANCIACORTA;
+    let isLiveMode = false;
+    let isFlushingQueue = false;
+    let simTimer = null;
+
+    let splitValues = {};
+    let splitDeltas = {};
+    let splitColors = {};
+    let bestSplits = {};
+    let bestLapMs = null;
+    let lapCount = 0;
+    let clearSplitsTimer = null;
+
+    function loadConfig() {
+      let cfg = {};
+      try {
+        cfg = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
+      } catch (e) {}
+
+      const urlFromIndex = localStorage.getItem('MASTER_URL') || localStorage.getItem('masterUrl') || localStorage.getItem('cronopro_url') || '';
+      const codeFromIndex = localStorage.getItem('codiceScuderia') || localStorage.getItem('CODICE_SCUDERIA') || localStorage.getItem('cronopro_codice') || '';
+
+      document.getElementById('cfg-pilota').value = cfg.pilota || localStorage.getItem('pilota') || 'ROSSI';
+      document.getElementById('cfg-sessione').value = cfg.sessione || localStorage.getItem('sessione') || 'PROVE LIBERE';
+      document.getElementById('cfg-categoria').value = cfg.categoria || localStorage.getItem('categoria') || 'X30 MASTER';
+      document.getElementById('cfg-codice').value = cfg.codice || codeFromIndex || DEFAULT_CODICE_SCUDERIA;
+      document.getElementById('cfg-url').value = cfg.url || urlFromIndex || DEFAULT_MASTER_URL;
+    }
+
+    function saveConfig() {
+      const cfg = {
+        pilota: document.getElementById('cfg-pilota').value.trim().toUpperCase(),
+        sessione: document.getElementById('cfg-sessione').value.trim().toUpperCase(),
+        categoria: document.getElementById('cfg-categoria').value.trim().toUpperCase(),
+        codice: document.getElementById('cfg-codice').value.trim(),
+        url: document.getElementById('cfg-url').value.trim()
+      };
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
+      logMsg('INFO', 'Configurazione salvata in memoria.', 'test');
+    }
+
+    function loadTrack() {
+      try {
+        const raw = localStorage.getItem('cronopro_gps_pista');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.porte && parsed.porte.length >= 2) pistaData = parsed;
+        }
+      } catch (e) {}
+      document.getElementById('track-badge').innerText = 'PISTA: ' + (pistaData.circuito || 'PISTA');
+      loadConfig();
+      renderSplits();
+      updateLapMeta();
+      updateQueueUI();
+    }
+
+    function toggleLog() {
+      document.getElementById('log-box').classList.toggle('open');
+    }
+
+    function getActiveSplitIds() {
+      return GATE_IDS.filter(id => pistaData.porte.some(p => p.id === id));
+    }
+
+    function getLastSplitLabel() {
+      const splitIds = getActiveSplitIds();
+      if (splitIds.length === 0) return 'S/F';
+      return splitIds[splitIds.length - 1] + '→SF';
+    }
+
+    // Calcola l'IDEAL LAP sommando il Best di ogni split tracciato + Best dell'ultimo settore (LAST)
+    function computeIdealLapMs() {
+      const activeIds = getActiveSplitIds();
+      const neededKeys = [...activeIds, 'LAST'];
+      let sum = 0;
+      for (const k of neededKeys) {
+        if (bestSplits[k] === undefined || bestSplits[k] === null) return null;
+        sum += bestSplits[k];
+      }
+      return sum;
+    }
+
+    function updateLapMeta() {
+      const bestStr = bestLapMs !== null ? msToTime(bestLapMs) : '--';
+      const idealMs = computeIdealLapMs();
+      const idealStr = idealMs !== null ? msToTime(idealMs) : '--';
+      document.getElementById('lap-meta').innerHTML =
+        `BEST: ${bestStr} • <span class="ideal-val">IDEAL: ${idealStr}</span> • GIRO: ${lapCount}`;
+    }
+
+    // Verde = migliore, Bianco = entro 0.100s (100ms), Arancione = oltre 0.100s
+    function valutaColore(valMs, bestRefMs) {
+      if (bestRefMs === undefined || bestRefMs === null || valMs <= bestRefMs) {
+        return { cls: 'color-best', deltaMs: (bestRefMs === undefined || bestRefMs === null) ? 0 : (valMs - bestRefMs), isNewBest: true };
+      }
+      const delta = valMs - bestRefMs;
+      if (delta <= 100) {
+        return { cls: 'color-close', deltaMs: delta, isNewBest: false };
+      }
+      return { cls: 'color-slow', deltaMs: delta, isNewBest: false };
+    }
+
+    function formatDelta(deltaMs) {
+      if (deltaMs === 0) return 'BEST';
+      const sign = deltaMs > 0 ? '+' : '-';
+      return sign + (Math.abs(deltaMs) / 1000).toFixed(3);
+    }
+
+    function renderSplits() {
+      const grid = document.getElementById('splits-grid');
+      grid.innerHTML = '';
+
+      const activeSplits = getActiveSplitIds();
+      activeSplits.forEach(id => {
+        const val = splitValues[id];
+        const cls = splitColors[id] || '';
+        const dlt = splitDeltas[id];
+        const card = document.createElement('div');
+        card.className = 'split-card ' + cls;
+        card.innerHTML = `
+          <div class="split-name">${id}</div>
+          <div class="split-val">${val !== undefined ? msToShort(val) : '--'}</div>
+          <div class="split-delta">${dlt !== undefined ? dlt : ''}</div>
+        `;
+        grid.appendChild(card);
+      });
+
+      const lastVal = splitValues['LAST'];
+      const lastCls = splitColors['LAST'] || '';
+      const lastDlt = splitDeltas['LAST'];
+      const lastCard = document.createElement('div');
+      lastCard.className = 'split-card ' + lastCls;
+      lastCard.innerHTML = `
+        <div class="split-name">${getLastSplitLabel()}</div>
+        <div class="split-val">${lastVal !== undefined ? msToShort(lastVal) : '--'}</div>
+        <div class="split-delta">${lastDlt !== undefined ? lastDlt : ''}</div>
+      `;
+      grid.appendChild(lastCard);
+    }
+
+    function msToTime(s) {
+      const tot = Math.max(0, Math.round(s));
+      const ms = tot % 1000;
+      const secs = Math.floor(tot / 1000) % 60;
+      const mins = Math.floor(tot / 60000);
+      return (mins < 10 ? '0' : '') + mins + ':' +
+             (secs < 10 ? '0' : '') + secs + '.' +
+             (ms < 100 ? (ms < 10 ? '00' : '0') : '') + ms;
+    }
+
+    function msToShort(s) {
+      return (Math.max(0, s) / 1000).toFixed(3);
+    }
+
+    function logMsg(tag, text, cls = '') {
+      const box = document.getElementById('log-box');
+      const div = document.createElement('div');
+      div.className = 'log-entry';
+      div.innerHTML = `<span class="tag ${cls}">[${tag}]</span> ${text}`;
+      box.prepend(div);
+    }
+
+    function toggleMode() {
+      if (!isLiveMode) {
+        saveConfig();
+        const url = document.getElementById('cfg-url').value.trim();
+        const code = document.getElementById('cfg-codice').value.trim();
+        if (!url || !code) {
+          alert('Per attivare la modalità LIVE inserisci prima il CODICE SCUDERIA e il MASTER_URL (/exec).');
+          return;
+        }
+      }
+      isLiveMode = !isLiveMode;
+      const btn = document.getElementById('mode-btn');
+      const txt = document.getElementById('mode-text');
+      if (isLiveMode) {
+        btn.classList.add('live');
+        txt.innerText = 'LIVE';
+        logMsg('LIVE', 'Modalità invio reale ATTIVA.');
+        retryQueue();
+      } else {
+        btn.classList.remove('live');
+        txt.innerText = 'TEST';
+        logMsg('TEST', 'Modalità TEST attiva.', 'test');
+      }
+    }
+
+    function getQueue() {
+      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; }
+    }
+    function saveQueue(q) {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+      updateQueueUI();
+    }
+    function updateQueueUI() {
+      const qLen = getQueue().length;
+      const el = document.getElementById('queue-info');
+      el.innerText = 'CODA: ' + qLen;
+      el.classList.toggle('has-items', qLen > 0);
+    }
+
+    async function inviaPayload(url, payload) {
+      await fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    }
+
+    async function retryQueue(manual = false) {
+      if (isFlushingQueue) return;
+      const url = document.getElementById('cfg-url').value.trim();
+      const q = getQueue();
+      if (q.length === 0) {
+        if (manual) logMsg('CODA', 'Nessun dato in attesa di invio.', 'test');
+        return;
+      }
+      if (!url) {
+        if (manual) alert('Inserisci prima il MASTER_URL per inviare la coda.');
+        return;
+      }
+      if (!navigator.onLine) {
+        if (manual) logMsg('OFFLINE', 'Dispositivo ancora offline.', 'err');
+        return;
+      }
+
+      isFlushingQueue = true;
+      logMsg('CODA', `Tento l'invio di ${q.length} dati salvati offline...`, 'test');
+      const remaining = [];
+      let sentCount = 0;
+
+      for (let i = 0; i < q.length; i++) {
+        try {
+          await inviaPayload(url, q[i]);
+          sentCount++;
+        } catch (err) {
+          remaining.push(...q.slice(i));
+          break;
+        }
+      }
+
+      saveQueue(remaining);
+      isFlushingQueue = false;
+      if (sentCount > 0) {
+        logMsg('INVIATO', `Coda sincronizzata: ${sentCount} inviati, ${remaining.length} rimasti.`);
+      } else {
+        logMsg('ERRORE', 'Invio coda fallito: riproverò appena torna la rete.', 'err');
+      }
+    }
+
+    async function inviaEventoCronoPro(tipo, colSplit, durataMs, durataSplitMs) {
+      const payload = {
+        action: "registraDato",
+        tipo: tipo,
+        colSplit: colSplit,
+        durataMs: Math.round(durataMs),
+        durataSplitMs: Math.round(durataSplitMs || 0),
+        pilota: document.getElementById('cfg-pilota').value.trim().toUpperCase() || "PILOTA",
+        sessione: document.getElementById('cfg-sessione').value.trim().toUpperCase() || "TEST GPS",
+        categoria: document.getElementById('cfg-categoria').value.trim().toUpperCase() || "KART",
+        circuito: pistaData.circuito || "PISTA",
+        meccanico: "GPS AUTO",
+        notaVocale: "GPS 25HZ",
+        codiceScuderia: document.getElementById('cfg-codice').value.trim()
+      };
+
+      if (!isLiveMode) {
+        logMsg('TEST', `${tipo} S${colSplit || '-'} • ${payload.durataMs}ms → ${JSON.stringify(payload)}`, 'test');
+        return;
+      }
+
+      const url = document.getElementById('cfg-url').value.trim();
+      if (!navigator.onLine) {
+        const q = getQueue();
+        q.push(payload);
+        saveQueue(q);
+        logMsg('OFFLINE', `Rete assente: ${tipo} in coda (${q.length}).`, 'err');
+        return;
+      }
+
+      try {
+        await inviaPayload(url, payload);
+        logMsg('INVIATO', `${tipo} S${colSplit || '-'} • ${msToTime(durataMs)} inviato.`);
+        if (getQueue().length > 0) retryQueue();
+      } catch (err) {
+        const q = getQueue();
+        q.push(payload);
+        saveQueue(q);
+        logMsg('OFFLINE', `Errore rete: ${tipo} in coda (${q.length}).`, 'err');
+      }
+    }
+
+    function checkLineCrossing(a, b, gate) {
+      const x1 = a.lng, y1 = a.lat;
+      const x2 = b.lng, y2 = b.lat;
+      const x3 = gate.p1.lng, y3 = gate.p1.lat;
+      const x4 = gate.p2.lng, y4 = gate.p2.lat;
+
+      const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+      if (Math.abs(denom) < 1e-12) return null;
+
+      const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+      const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+
+      return (t >= 0 && t <= 1 && u >= 0 && u <= 1) ? t : null;
+    }
+
+    function toggleSimulazione() {
+      const btn = document.getElementById('sim-btn');
+      if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+        btn.classList.remove('running');
+        btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 3 GIRI';
+        document.getElementById('status-line').innerText = 'SIMULAZIONE FERMATA';
+        return;
+      }
+
+      const orderedGates = pistaData.porte;
+      if (!orderedGates || orderedGates.length < 2) {
+        return alert('Configura prima almeno S/F e uno split in mappa.html!');
+      }
+
+      const centers = orderedGates.map(g => ({
+        lat: (g.p1.lat + g.p2.lat) / 2,
+        lng: (g.p1.lng + g.p2.lng) / 2
+      }));
+
+      const totalLaps = 3;
+      const samples = [];
+      let simTime = 0;
+
+      for (let lap = 0; lap < totalLaps; lap++) {
+        const path = [...centers, centers[0]];
+        for (let i = 0; i < path.length - 1; i++) {
+          const pA = path[i];
+          const pB = path[i + 1];
+          const jitterMs = (lap === 0) ? 0 : (Math.random() * 420 - 140);
+          const steps = 100;
+          const dt = Math.max(25, (4000 + jitterMs) / steps);
+          const startRatio = (i === 0 && lap === 0) ? -0.05 : 0;
+          const endRatio = (i === path.length - 2) ? 1.05 : 1;
+
+          for (let s = 0; s < steps; s++) {
+            const frac = startRatio + (s / steps) * (endRatio - startRatio);
+            samples.push({
+              lat: pA.lat + (pB.lat - pA.lat) * frac,
+              lng: pA.lng + (pB.lng - pA.lng) * frac,
+              t: simTime
+            });
+            simTime += dt;
+          }
+        }
+      }
+
+      btn.classList.add('running');
+      btn.innerHTML = '<i class="fa-solid fa-stop"></i> STOP';
+      document.getElementById('status-line').innerText = 'SIMULAZIONE 3 GIRI (25 HZ)...';
+
+      let idx = 1;
+      let lapStartMs = null;
+      let lastSplitMs = null;
+      const lastHitGate = {};
+
+      simTimer = setInterval(() => {
+        if (idx >= samples.length) {
+          clearInterval(simTimer);
+          simTimer = null;
+          btn.classList.remove('running');
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> SIMULA 3 GIRI';
+          document.getElementById('status-line').innerText = 'SIMULAZIONE COMPLETATA (3 GIRI)';
+          return;
+        }
+
+        const prev = samples[idx - 1];
+        const curr = samples[idx];
+
+        orderedGates.forEach(gate => {
+          const frac = checkLineCrossing(prev, curr, gate);
+          if (frac === null) return;
+          const crossTimeMs = prev.t + frac * (curr.t - prev.t);
+          if (lastHitGate[gate.id] !== undefined && (crossTimeMs - lastHitGate[gate.id]) < 2000) return;
+          lastHitGate[gate.id] = crossTimeMs;
+
+          if (gate.id === 'SF') {
+            if (lapStartMs === null) {
+              lapStartMs = crossTimeMs;
+              lastSplitMs = crossTimeMs;
+              document.getElementById('status-line').innerText = 'PARTENZA! TAGLIATO S/F';
+              logMsg('START', 'Rilevato passaggio iniziale su S/F.');
+            } else {
+              lapCount++;
+              const lapDur = crossTimeMs - lapStartMs;
+              const lastSect = crossTimeMs - lastSplitMs;
+
+              const resLap = valutaColore(lapDur, bestLapMs);
+              if (resLap.isNewBest) bestLapMs = lapDur;
+
+              const resLast = valutaColore(lastSect, bestSplits['LAST']);
+              if (resLast.isNewBest) bestSplits['LAST'] = lastSect;
+              splitValues['LAST'] = lastSect;
+              splitColors['LAST'] = resLast.cls;
+              splitDeltas['LAST'] = formatDelta(resLast.deltaMs);
+              renderSplits();
+
+              const lapEl = document.getElementById('lap-time');
+              lapEl.innerText = msToTime(lapDur);
+              lapEl.className = resLap.cls;
+              updateLapMeta();
+              document.getElementById('status-line').innerText = `LAP ${lapCount}: ${msToTime(lapDur)} • ${getLastSplitLabel()}: ${msToShort(lastSect)}`;
+
+              inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
+
+              if (clearSplitsTimer) clearTimeout(clearSplitsTimer);
+              clearSplitsTimer = setTimeout(() => {
+                splitValues = {};
+                splitDeltas = {};
+                splitColors = {};
+                renderSplits();
+                logMsg('UI', 'Split azzerati dopo 2 secondi.');
+              }, 2000);
+
+              lapStartMs = crossTimeMs;
+              lastSplitMs = crossTimeMs;
+            }
+          } else if (lapStartMs !== null) {
+            // Se stavamo ancora aspettando la pulizia del giro precedente, pulisci SUBITO tutto prima di scrivere il nuovo S1
+            if (clearSplitsTimer) {
+              clearTimeout(clearSplitsTimer);
+              clearSplitsTimer = null;
+              splitValues = {};
+              splitDeltas = {};
+              splitColors = {};
+            }
+
+            const splitDur = crossTimeMs - lastSplitMs;
+            lastSplitMs = crossTimeMs;
+
+            const resSplit = valutaColore(splitDur, bestSplits[gate.id]);
+            if (resSplit.isNewBest) bestSplits[gate.id] = splitDur;
+
+            splitValues[gate.id] = splitDur;
+            splitColors[gate.id] = resSplit.cls;
+            splitDeltas[gate.id] = formatDelta(resSplit.deltaMs);
+
+            const colNum = parseInt(gate.id.replace('S', ''), 10) || 1;
+            document.getElementById('status-line').innerText = `${gate.nome}: ${msToTime(splitDur)} (${splitDeltas[gate.id]})`;
+            inviaEventoCronoPro('Split', colNum, splitDur, 0);
+            renderSplits();
+            updateLapMeta();
+          }
+        });
+        idx++;
+      }, 16);
+    }
+
+    function resetSessione() {
+      if (simTimer) toggleSimulazione();
+      if (clearSplitsTimer) {
+        clearTimeout(clearSplitsTimer);
+        clearSplitsTimer = null;
+      }
+      splitValues = {};
+      splitDeltas = {};
+      splitColors = {};
+      bestSplits = {};
+      bestLapMs = null;
+      lapCount = 0;
+      const lapEl = document.getElementById('lap-time');
+      lapEl.innerText = '00:00.000';
+      lapEl.className = '';
+      updateLapMeta();
+      document.getElementById('status-line').innerText = 'RESET EFFETTUATO';
+      document.getElementById('log-box').innerHTML = '';
+      renderSplits();
+    }
+
+    window.addEventListener('online', () => {
+      logMsg('RETE', 'Connessione ripristinata! Verifico la coda offline...');
+      retryQueue();
+    });
+
+    setInterval(() => {
+      if (isLiveMode && getQueue().length > 0 && navigator.onLine) {
+        retryQueue();
+      }
+    }, 15000);
+
+    loadTrack();
+    if (navigator.onLine && getQueue().length > 0) {
+      retryQueue();
+    }
+  </script>
+</body>
+</html>
