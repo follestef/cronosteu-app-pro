@@ -171,8 +171,11 @@
     #lap-meta {
       font-family: monospace;
       font-size: 11px;
-      color: #888;
+      color: #aaa;
       font-weight: 800;
+    }
+    #lap-meta .ideal-val {
+      color: #00e5ff;
     }
     #status-line {
       font-family: monospace;
@@ -184,7 +187,7 @@
       margin-top: 2px;
     }
 
-    /* GRIGLIA SPLIT S1-S8 */
+    /* GRIGLIA SPLIT S1-S8 + ULTIMO SETTORE */
     .splits-grid {
       flex: 1;
       display: grid;
@@ -329,7 +332,7 @@
   <div class="lap-display">
     <div class="lap-label">ULTIMO GIRO RILEVATO</div>
     <div id="lap-time">00:00.000</div>
-    <div id="lap-meta">BEST: -- • GIRO: 0</div>
+    <div id="lap-meta">BEST: -- • <span class="ideal-val">IDEAL: --</span> • GIRO: 0</div>
     <div id="status-line">VERDE: BEST | BIANCO: ≤0.100s | ARANCIONE: &gt;0.100s</div>
   </div>
 
@@ -349,7 +352,6 @@
   </div>
 
   <script>
-    // (Opzionale) Puoi inserire qui i tuoi valori fissi di default:
     const DEFAULT_MASTER_URL = "";
     const DEFAULT_CODICE_SCUDERIA = "";
 
@@ -384,7 +386,6 @@
     let lapCount = 0;
     let clearSplitsTimer = null;
 
-    // Carica credenziali da localStorage (incluse possibili chiavi già usate da index.html)
     function loadConfig() {
       let cfg = {};
       try {
@@ -424,11 +425,42 @@
       document.getElementById('track-badge').innerText = 'PISTA: ' + (pistaData.circuito || 'PISTA');
       loadConfig();
       renderSplits();
+      updateLapMeta();
       updateQueueUI();
     }
 
     function toggleLog() {
       document.getElementById('log-box').classList.toggle('open');
+    }
+
+    function getActiveSplitIds() {
+      return GATE_IDS.filter(id => pistaData.porte.some(p => p.id === id));
+    }
+
+    function getLastSplitLabel() {
+      const splitIds = getActiveSplitIds();
+      if (splitIds.length === 0) return 'S/F';
+      return splitIds[splitIds.length - 1] + '→SF';
+    }
+
+    // Calcola l'IDEAL LAP sommando il Best di ogni split tracciato + Best dell'ultimo settore (LAST)
+    function computeIdealLapMs() {
+      const activeIds = getActiveSplitIds();
+      const neededKeys = [...activeIds, 'LAST'];
+      let sum = 0;
+      for (const k of neededKeys) {
+        if (bestSplits[k] === undefined || bestSplits[k] === null) return null;
+        sum += bestSplits[k];
+      }
+      return sum;
+    }
+
+    function updateLapMeta() {
+      const bestStr = bestLapMs !== null ? msToTime(bestLapMs) : '--';
+      const idealMs = computeIdealLapMs();
+      const idealStr = idealMs !== null ? msToTime(idealMs) : '--';
+      document.getElementById('lap-meta').innerHTML =
+        `BEST: ${bestStr} • <span class="ideal-val">IDEAL: ${idealStr}</span> • GIRO: ${lapCount}`;
     }
 
     // Verde = migliore, Bianco = entro 0.100s (100ms), Arancione = oltre 0.100s
@@ -452,14 +484,14 @@
     function renderSplits() {
       const grid = document.getElementById('splits-grid');
       grid.innerHTML = '';
-      GATE_IDS.forEach(id => {
-        const exists = pistaData.porte.some(p => p.id === id);
+
+      const activeSplits = getActiveSplitIds();
+      activeSplits.forEach(id => {
         const val = splitValues[id];
         const cls = splitColors[id] || '';
         const dlt = splitDeltas[id];
         const card = document.createElement('div');
         card.className = 'split-card ' + cls;
-        card.style.opacity = exists ? '1' : '0.25';
         card.innerHTML = `
           <div class="split-name">${id}</div>
           <div class="split-val">${val !== undefined ? msToShort(val) : '--'}</div>
@@ -467,6 +499,18 @@
         `;
         grid.appendChild(card);
       });
+
+      const lastVal = splitValues['LAST'];
+      const lastCls = splitColors['LAST'] || '';
+      const lastDlt = splitDeltas['LAST'];
+      const lastCard = document.createElement('div');
+      lastCard.className = 'split-card ' + lastCls;
+      lastCard.innerHTML = `
+        <div class="split-name">${getLastSplitLabel()}</div>
+        <div class="split-val">${lastVal !== undefined ? msToShort(lastVal) : '--'}</div>
+        <div class="split-delta">${lastDlt !== undefined ? lastDlt : ''}</div>
+      `;
+      grid.appendChild(lastCard);
     }
 
     function msToTime(s) {
@@ -728,11 +772,18 @@
               const resLap = valutaColore(lapDur, bestLapMs);
               if (resLap.isNewBest) bestLapMs = lapDur;
 
+              const resLast = valutaColore(lastSect, bestSplits['LAST']);
+              if (resLast.isNewBest) bestSplits['LAST'] = lastSect;
+              splitValues['LAST'] = lastSect;
+              splitColors['LAST'] = resLast.cls;
+              splitDeltas['LAST'] = formatDelta(resLast.deltaMs);
+              renderSplits();
+
               const lapEl = document.getElementById('lap-time');
               lapEl.innerText = msToTime(lapDur);
               lapEl.className = resLap.cls;
-              document.getElementById('lap-meta').innerText = `BEST: ${msToTime(bestLapMs)} • GIRO: ${lapCount}`;
-              document.getElementById('status-line').innerText = `LAP ${lapCount}: ${msToTime(lapDur)} (${formatDelta(resLap.deltaMs)})`;
+              updateLapMeta();
+              document.getElementById('status-line').innerText = `LAP ${lapCount}: ${msToTime(lapDur)} • ${getLastSplitLabel()}: ${msToShort(lastSect)}`;
 
               inviaEventoCronoPro('Lap1', 0, lapDur, lastSect);
 
@@ -768,6 +819,7 @@
             document.getElementById('status-line').innerText = `${gate.nome}: ${msToTime(splitDur)} (${splitDeltas[gate.id]})`;
             inviaEventoCronoPro('Split', colNum, splitDur, 0);
             renderSplits();
+            updateLapMeta();
           }
         });
         idx++;
@@ -789,13 +841,12 @@
       const lapEl = document.getElementById('lap-time');
       lapEl.innerText = '00:00.000';
       lapEl.className = '';
-      document.getElementById('lap-meta').innerText = 'BEST: -- • GIRO: 0';
+      updateLapMeta();
       document.getElementById('status-line').innerText = 'RESET EFFETTUATO';
       document.getElementById('log-box').innerHTML = '';
       renderSplits();
     }
 
-    // Svuotamento automatico coda offline quando torna la rete
     window.addEventListener('online', () => {
       logMsg('RETE', 'Connessione ripristinata! Verifico la coda offline...');
       retryQueue();
