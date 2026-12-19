@@ -303,7 +303,7 @@
       bar.innerHTML = lapChip + ordered.map(g => {
         const hitTime = hits[g.id];
         if (hitTime !== undefined) {
-          return `<span class="split-chip hit" style="background:${g.color};">${g.label}: ${msToTime(hitTime)}</span>`;
+          return `<span class="split-chip hit" style="background:g.color;">{g.label}: ${msToTime(hitTime)}</span>`;
         }
         return `<span class="split-chip">${g.label}: --</span>`;
       }).join('') + lastChip;
@@ -451,11 +451,27 @@
       });
     }
 
-    function selezionaPorta(id) {
+   function selezionaPorta(id) {
       if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
       firstPoint = null;
-      activeGateId = id;
       const def = GATE_DEFS.find(g => g.id === id);
+
+      // Se la porta esiste già, offre la possibilità di cancellarla subito
+      if (savedGates[id]) {
+        const cancella = confirm(`Vuoi CANCELLARE la linea ${def.label}?\n(Premi OK per eliminarla, Annulla per ri-tracciarla)`);
+        if (cancella) {
+          if (savedGates[id].layer) map.removeLayer(savedGates[id].layer);
+          delete savedGates[id];
+          activeGateId = null;
+          salvaInLocale();
+          document.getElementById('status-bar').innerText = `${def.label} ELIMINATO`;
+          renderButtons();
+          renderLiveSplitsBar({});
+          return;
+        }
+      }
+
+      activeGateId = id;
       document.getElementById('status-bar').innerText = `TOCCA 1° PUNTO (BORDO PISTA) PER ${def.label}`;
       renderButtons();
     }
