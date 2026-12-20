@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html>
 <head>
@@ -84,6 +85,7 @@
     .btn-analisi-paddock i { font-size: 1.25rem; }
 
     .btn-logout { position: absolute; top: 12px; right: 12px; background: #333; color: #ff5252; border: 1px solid #ff5252; border-radius: 10px; padding: 6px 10px; font-size: 11px; font-weight: bold; cursor: pointer; }
+.btn-archivio-top { position: fixed; top: 10px; left: 10px; z-index: 4000; background: #1c1c1c; color: #ffeb3b; border: 1px solid #444; border-radius: 10px; height: 34px; padding: 0 10px; font-weight: 900; font-size: 11px; display: flex; align-items: center; gap: 5px; cursor: pointer; text-transform: uppercase; }
 
     /* ===================================================================== */
     /* 📊 SCHERMATA ANALISI MOBILE & CONFRONTO TURNI A vs B                  */
@@ -296,6 +298,9 @@
   </div>
 
   <!-- INTERFACCIA CRONOMETRO -->
+  <button class="btn-archivio-top" onclick="apriArchivioProtetto()">
+    <i class="fa-solid fa-lock"></i> ARCHIVIO
+  </button>
   <div class="display">
     <div id="lap-counter">GIRO 0</div>
     <div id="sub-info">PRONTO</div>
@@ -1301,6 +1306,32 @@ if (navigator.vibrate) navigator.vibrate(25);
         lapMs: Number(g.lapMs) || 0,
         splits: Array.isArray(g.splits) ? g.splits : [0, 0, 0, 0, 0, 0, 0, 0]
       })).filter(g => g.pilota && g.lapMs > 0);
+    }
+    async function apriArchivioProtetto() {
+      if (!codiceScuderiaAttivo) return alert("Effettua prima l'accesso con il Codice Scuderia!");
+      if (!navigator.onLine) return alert("Serve connessione internet per verificare il codice Archivio.");
+
+      const pin = prompt("Inserisci il codice Archivio Generale:");
+      if (pin === null) return;
+
+      try {
+        const res = await fetch(MASTER_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "verificaPinArchivio",
+            codiceScuderia: codiceScuderiaAttivo,
+            pin: pin.trim()
+          })
+        });
+        const out = await res.json();
+        if (out.status === "ok") {
+          apriAnalisiOverlay(); // Apre subito la schermata ANALISI già presente nella tua app!
+        } else {
+          alert("⛔ Codice errato! Accesso all'Archivio negato.");
+        }
+      } catch (e) {
+        alert("Errore di connessione. Impossibile verificare il codice.");
+      }
     }
 
     function apriAnalisiOverlay() {
