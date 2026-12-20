@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cronopro-offline-v11';
+const CACHE_NAME = 'cronopro-offline-v12';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
