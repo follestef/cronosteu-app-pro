@@ -43,7 +43,7 @@
       font-size: 12px;
       padding: 0 8px;
       text-transform: uppercase;
-      min-width: 90px;
+      min-width: 80px;
     }
     .btn-mini {
       height: 38px;
@@ -60,6 +60,7 @@
       touch-action: manipulation;
     }
     .btn-new { background: #333; color: #fff; border: 1px solid #555; }
+    .btn-gps { background: #00b0ff; color: #000; }
     .btn-sim { background: #2979ff; color: #fff; }
     .btn-sim.running { background: #ff1744; }
     .btn-save { background: #00e676; color: #000; }
@@ -196,6 +197,7 @@
   <div class="topbar">
     <select id="track-select" onchange="cambiaPistaSelezionata()"></select>
     <button class="btn-mini btn-new" onclick="nuovaPista()" title="Nuova pista"><i class="fa-solid fa-plus"></i></button>
+    <button class="btn-mini btn-gps" onclick="usaPosizioneAttuale()" title="Usa posizione attuale / Trova circuito vicino"><i class="fa-solid fa-location-crosshairs"></i></button>
     <button class="btn-mini btn-new" onclick="cercaLuogo()" title="Cerca circuito sulla mappa"><i class="fa-solid fa-magnifying-glass"></i></button>
     <button class="btn-mini btn-sim" id="sim-btn" onclick="toggleSimulazione()"><i class="fa-solid fa-play"></i> SIM</button>
     <button class="btn-mini btn-clear" onclick="eliminaOSvuotaPista()" title="Elimina pista"><i class="fa-solid fa-trash"></i></button>
@@ -256,6 +258,7 @@
     let activeGateId = null;
     let firstPoint = null;
     let tempMarker = null;
+    let userLocationMarker = null;
     let savedGates = {};
 
     let simTimer = null;
@@ -267,6 +270,85 @@
       maxZoom: 20,
       attribution: 'Satellite'
     }).addTo(map);
+
+    function distanzaMetri(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function usaPosizioneAttuale() {
+      if (!navigator.geolocation) {
+        alert('Geolocalizzazione non supportata da questo browser.');
+        return;
+      }
+
+      document.getElementById('status-bar').innerText = 'RILEVAMENTO POSIZIONE GPS...';
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+
+          if (userLocationMarker) map.removeLayer(userLocationMarker);
+          userLocationMarker = L.circleMarker([lat, lng], {
+            radius: 8,
+            color: '#fff',
+            weight: 3,
+            fillColor: '#00b0ff',
+            fillOpacity: 1
+          }).addTo(map).bindTooltip('TU SEI QUI', { permanent: false, direction: 'top' });
+
+          map.setView([lat, lng], 18);
+
+          // Cerca se esiste già una pista salvata nel raggio di 1500 metri
+          let pistaVicina = null;
+          let minDist = Infinity;
+
+          Object.values(trackLibrary).forEach(t => {
+            if (!t.porte || t.porte.length === 0) return;
+            const ref = t.porte[0].p1;
+            const d = distanzaMetri(lat, lng, ref.lat, ref.lng);
+            if (d < minDist) {
+              minDist = d;
+              pistaVicina = t;
+            }
+          });
+
+          if (pistaVicina && minDist <= 1500) {
+            const distTxt = Math.round(minDist);
+            if (pistaVicina.circuito === currentTrackName) {
+              document.getElementById('status-bar').innerText = `SEI A ${pistaVicina.circuito} (${distTxt}m) — PISTA GIÀ PRONTA!`;
+            } else {
+              const carica = confirm(`Trovato circuito salvato vicino a te:\n${pistaVicina.circuito} (${distTxt} m)\n\nVuoi caricarlo subito?`);
+              if (carica) {
+                pulisciLayerMappa();
+                currentTrackName = pistaVicina.circuito;
+                renderTrackSelect();
+                caricaPorteDaOggetto(pistaVicina);
+                localStorage.setItem(ACTIVE_KEY, JSON.stringify(pistaVicina));
+                document.getElementById('status-bar').innerText = `CARICATA: ${currentTrackName} (${distTxt}m)`;
+                renderButtons();
+                renderLiveSplitsBar({});
+                return;
+              }
+            }
+          } else {
+            document.getElementById('status-bar').innerText = 'POSIZIONE TROVATA — CREA NUOVA PISTA (+) O TRACCIA S/F';
+          }
+        },
+        (err) => {
+          document.getElementById('status-bar').innerText = 'ERRORE GPS — CONTROLLA I PERMESSI POSIZIONE';
+          alert('Impossibile ottenere la posizione. Assicurati di aver dato il permesso al browser e di avere il GPS attivo.');
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    }
 
     function checkLineCrossing(a, b, gate) {
       const x1 = a.lng, y1 = a.lat;
@@ -303,8 +385,7 @@
       bar.innerHTML = lapChip + ordered.map(g => {
         const hitTime = hits[g.id];
         if (hitTime !== undefined) {
-        /*  return `<span class="split-chip hit" style="background:g.color;">{g.label}: ${msToTime(hitTime)}</span>`;*/
-return `<span class="split-chip hit" style="background:${g.color};">${g.label}: ${msToTime(hitTime)}</span>`; 
+          return `<span class="split-chip hit" style="background:${g.color};">${g.label}: ${msToTime(hitTime)}</span>`;
         }
         return `<span class="split-chip">${g.label}: --</span>`;
       }).join('') + lastChip;
@@ -452,12 +533,11 @@ return `<span class="split-chip hit" style="background:${g.color};">${g.label}: 
       });
     }
 
-   function selezionaPorta(id) {
+    function selezionaPorta(id) {
       if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
       firstPoint = null;
       const def = GATE_DEFS.find(g => g.id === id);
 
-      // Se la porta esiste già, offre la possibilità di cancellarla subito
       if (savedGates[id]) {
         const cancella = confirm(`Vuoi CANCELLARE la linea ${def.label}?\n(Premi OK per eliminarla, Annulla per ri-tracciarla)`);
         if (cancella) {
@@ -558,7 +638,7 @@ return `<span class="split-chip hit" style="background:${g.color};">${g.label}: 
       salvaInLocale();
       renderTrackSelect();
       caricaPorteDaOggetto(trackLibrary[clean]);
-      document.getElementById('status-bar').innerText = `NUOVA PISTA: ${clean} — USA LA LENTE (🔍) PER CERCARLA`;
+      document.getElementById('status-bar').innerText = `NUOVA PISTA: ${clean} — USA LA LENTE (🔍) O GPS`;
       renderButtons();
       renderLiveSplitsBar({});
     }
@@ -634,7 +714,6 @@ return `<span class="split-chip hit" style="background:${g.color};">${g.label}: 
       if (!q) return;
       const clean = q.trim();
 
-      // 1) Coordinate dirette da Google Maps (es. 45.0835, 10.3125)
       const coordMatch = clean.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
       if (coordMatch) {
         const lat = parseFloat(coordMatch[1]);
@@ -644,7 +723,6 @@ return `<span class="split-chip hit" style="background:${g.color};">${g.label}: 
         return;
       }
 
-      // 2) Ricerca smart su OpenStreetMap
       const simplified = clean
         .replace(/\b(kartodromo|kartromo|circuito|circuit|pista|internazionale)\b/gi, '')
         .replace(/\s+/g, ' ')
