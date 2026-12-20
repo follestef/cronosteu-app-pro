@@ -60,7 +60,7 @@
       text-overflow: ellipsis;
     }
 
-    /* CONFIG RAPIDA COMPATTA */
+    /* CONFIG RAPIDA COMPATTA (PILOTA / SESSIONE / CATEGORIA DA CONFIG_TEAM) */
     .config-row {
       display: grid;
       grid-template-columns: 1fr 1fr 1fr;
@@ -69,7 +69,8 @@
       background: #0b0b0b;
       border-bottom: 1px solid #222;
     }
-    .config-row input {
+    .config-row input,
+    .config-row select {
       height: 30px;
       background: #161616;
       border: 1px solid #333;
@@ -81,8 +82,33 @@
       text-transform: uppercase;
       width: 100%;
     }
+    .config-row select {
+      color: #ffeb3b;
+      font-weight: 900;
+    }
     #cfg-url {
       text-transform: none;
+    }
+    .btn-sync-cfg {
+      height: 30px;
+      background: #1e2a38;
+      border: 1px solid #2979ff;
+      border-radius: 6px;
+      color: #00e5ff;
+      font-size: 10px;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 0 8px;
+      white-space: nowrap;
+      text-transform: uppercase;
+    }
+    .btn-sync-cfg:active {
+      background: #2979ff;
+      color: #fff;
     }
 
     /* SWITCH MODALITA TEST / LIVE */
@@ -310,13 +336,16 @@
   </div>
 
   <div class="config-row">
-    <input type="text" id="cfg-pilota" value="ROSSI" placeholder="PILOTA" onchange="saveConfig()">
-    <input type="text" id="cfg-sessione" value="PROVE LIBERE" placeholder="SESSIONE" onchange="saveConfig()">
-    <input type="text" id="cfg-categoria" value="X30 MASTER" placeholder="CATEGORIA" onchange="saveConfig()">
+    <select id="cfg-pilota" onchange="saveConfig()" title="Pilota (da CONFIG_TEAM)"></select>
+    <select id="cfg-sessione" onchange="saveConfig()" title="Sessione / Prova (da CONFIG_TEAM)"></select>
+    <select id="cfg-categoria" onchange="saveConfig()" title="Categoria (da CONFIG_TEAM)"></select>
   </div>
-  <div class="config-row" style="padding-top:0; grid-template-columns: 1fr 2fr;">
+  <div class="config-row" style="padding-top:0; grid-template-columns: 1fr 1.6fr auto;">
     <input type="text" id="cfg-codice" value="" placeholder="CODICE SCUDERIA" onchange="saveConfig()">
     <input type="text" id="cfg-url" value="" placeholder="MASTER_URL Apps Script (/exec)" onchange="saveConfig()">
+    <button class="btn-sync-cfg" onclick="syncConfigTeam(true)" title="Ricarica Piloti, Sessioni e Categorie da CONFIG_TEAM">
+      <i class="fa-solid fa-rotate"></i> SYNC
+    </button>
   </div>
 
   <div class="mode-bar">
@@ -371,6 +400,7 @@
     };
 
     const CONFIG_KEY = 'cronopro_gps_config';
+    const CONFIG_CACHE_KEY = 'cronopro_gps_config_cache';
     const QUEUE_KEY = 'cronopro_gps_offline_queue';
 
     let pistaData = DEFAULT_FRANCIACORTA;
@@ -392,32 +422,122 @@
     let gpsLastSplitMs = null;
     let gpsLastHitGate = {};
 
+    function popolaSelect(selectId, items, selectedValue) {
+      const sel = document.getElementById(selectId);
+      const list = (items && items.length > 0) ? items : (selectedValue ? [selectedValue] : []);
+      sel.innerHTML = '';
+      list.forEach(val => {
+        const clean = String(val).toUpperCase().trim();
+        if (!clean) return;
+        const opt = document.createElement('option');
+        opt.value = clean;
+        opt.textContent = clean;
+        if (selectedValue && clean === String(selectedValue).toUpperCase().trim()) {
+          opt.selected = true;
+        }
+        sel.appendChild(opt);
+      });
+      if (selectedValue && !list.some(v => String(v).toUpperCase().trim() === String(selectedValue).toUpperCase().trim())) {
+        const opt = document.createElement('option');
+        opt.value = String(selectedValue).toUpperCase().trim();
+        opt.textContent = String(selectedValue).toUpperCase().trim();
+        opt.selected = true;
+        sel.prepend(opt);
+      }
+    }
+
     function loadConfig() {
       let cfg = {};
-      try {
-        cfg = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
-      } catch (e) {}
+      let cache = {};
+      try { cfg = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}'); } catch (e) {}
+      try { cache = JSON.parse(localStorage.getItem(CONFIG_CACHE_KEY) || '{}'); } catch (e) {}
 
       const urlFromIndex = localStorage.getItem('MASTER_URL') || localStorage.getItem('masterUrl') || localStorage.getItem('cronopro_url') || '';
       const codeFromIndex = localStorage.getItem('codiceScuderia') || localStorage.getItem('CODICE_SCUDERIA') || localStorage.getItem('cronopro_codice') || '';
 
-      document.getElementById('cfg-pilota').value = cfg.pilota || localStorage.getItem('pilota') || 'ROSSI';
-      document.getElementById('cfg-sessione').value = cfg.sessione || localStorage.getItem('sessione') || 'PROVE LIBERE';
-      document.getElementById('cfg-categoria').value = cfg.categoria || localStorage.getItem('categoria') || 'X30 MASTER';
+      const savedPilota = cfg.pilota || localStorage.getItem('pilota') || 'ROSSI';
+      const savedSessione = cfg.sessione || localStorage.getItem('sessione') || 'P1';
+      const savedCategoria = cfg.categoria || localStorage.getItem('categoria') || 'X30 MASTER';
+
+      popolaSelect('cfg-pilota', cache.piloti || [savedPilota], savedPilota);
+      popolaSelect('cfg-sessione', cache.sessioni || ['P1', 'P2', 'P3', 'Q', 'G1', 'G2', 'PF', 'F'], savedSessione);
+      popolaSelect('cfg-categoria', cache.categorie || [savedCategoria], savedCategoria);
+
       document.getElementById('cfg-codice').value = cfg.codice || codeFromIndex || DEFAULT_CODICE_SCUDERIA;
       document.getElementById('cfg-url').value = cfg.url || urlFromIndex || DEFAULT_MASTER_URL;
     }
 
     function saveConfig() {
       const cfg = {
-        pilota: document.getElementById('cfg-pilota').value.trim().toUpperCase(),
-        sessione: document.getElementById('cfg-sessione').value.trim().toUpperCase(),
-        categoria: document.getElementById('cfg-categoria').value.trim().toUpperCase(),
+        pilota: (document.getElementById('cfg-pilota').value || '').trim().toUpperCase(),
+        sessione: (document.getElementById('cfg-sessione').value || '').trim().toUpperCase(),
+        categoria: (document.getElementById('cfg-categoria').value || '').trim().toUpperCase(),
         codice: document.getElementById('cfg-codice').value.trim(),
         url: document.getElementById('cfg-url').value.trim()
       };
       localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg));
       logMsg('INFO', 'Configurazione salvata in memoria.', 'test');
+    }
+
+    async function syncConfigTeam(manual = false) {
+      saveConfig();
+      const url = document.getElementById('cfg-url').value.trim();
+      const codice = document.getElementById('cfg-codice').value.trim();
+
+      if (!url || !codice) {
+        if (manual) alert('Inserisci prima CODICE SCUDERIA e MASTER_URL (/exec) per sincronizzare CONFIG_TEAM.');
+        return;
+      }
+      if (!navigator.onLine) {
+        if (manual) alert('Sei offline: uso l\'ultima lista salvata in cache.');
+        return;
+      }
+
+      try {
+        document.getElementById('status-line').innerText = 'SINCRONIZZAZIONE CONFIG_TEAM...';
+        const res = await fetch(url, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'getAppData',
+            codiceScuderia: codice,
+            pilotaSelezionato: document.getElementById('cfg-pilota').value || ''
+          })
+        });
+        const data = await res.json();
+
+        if (data.error) {
+          document.getElementById('status-line').innerText = 'ERRORE: ' + data.error;
+          logMsg('ERRORE', 'getAppData: ' + data.error, 'err');
+          if (manual) alert('Errore dal Master: ' + data.error);
+          return;
+        }
+
+        const cacheObj = {
+          piloti: data.piloti || [],
+          sessioni: data.sessioni || [],
+          categorie: data.categorie || [],
+          meccanici: data.meccanici || [],
+          circuiti: data.circuiti || []
+        };
+        localStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify(cacheObj));
+
+        const curPilota = document.getElementById('cfg-pilota').value;
+        const curSessione = document.getElementById('cfg-sessione').value;
+        const curCategoria = document.getElementById('cfg-categoria').value;
+
+        popolaSelect('cfg-pilota', cacheObj.piloti, curPilota);
+        popolaSelect('cfg-sessione', cacheObj.sessioni, curSessione);
+        popolaSelect('cfg-categoria', cacheObj.categorie, curCategoria);
+        saveConfig();
+
+        document.getElementById('status-line').innerText =
+          `CONFIG_TEAM OK: ${cacheObj.piloti.length} PILOTI • ${cacheObj.categorie.length} CAT.`;
+        logMsg('SYNC', `Caricati da CONFIG_TEAM: ${cacheObj.piloti.length} piloti, ${cacheObj.sessioni.length} sessioni, ${cacheObj.categorie.length} categorie.`);
+      } catch (e) {
+        document.getElementById('status-line').innerText = 'ERRORE SYNC — USO CACHE LOCALE';
+        logMsg('ERRORE', 'Sync CONFIG_TEAM fallito (uso cache).', 'err');
+        if (manual) alert('Impossibile leggere CONFIG_TEAM ora. Controlla MASTER_URL e connessione.');
+      }
     }
 
     function loadTrack() {
@@ -433,6 +553,11 @@
       renderSplits();
       updateLapMeta();
       updateQueueUI();
+
+      // Se URL e codice scuderia sono già configurati, aggiorna in silenzio da CONFIG_TEAM
+      if (document.getElementById('cfg-url').value.trim() && document.getElementById('cfg-codice').value.trim() && navigator.onLine) {
+        syncConfigTeam(false);
+      }
     }
 
     function toggleLog() {
@@ -635,9 +760,9 @@
         colSplit: colSplit,
         durataMs: Math.round(durataMs),
         durataSplitMs: Math.round(durataSplitMs || 0),
-        pilota: document.getElementById('cfg-pilota').value.trim().toUpperCase() || "PILOTA",
-        sessione: document.getElementById('cfg-sessione').value.trim().toUpperCase() || "TEST GPS",
-        categoria: document.getElementById('cfg-categoria').value.trim().toUpperCase() || "KART",
+        pilota: (document.getElementById('cfg-pilota').value || "PILOTA").trim().toUpperCase(),
+        sessione: (document.getElementById('cfg-sessione').value || "TEST GPS").trim().toUpperCase(),
+        categoria: (document.getElementById('cfg-categoria').value || "KART").trim().toUpperCase(),
         circuito: pistaData.circuito || "PISTA",
         meccanico: "GPS AUTO",
         notaVocale: "GPS 25HZ",
