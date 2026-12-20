@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html>
 <head>
@@ -6,12 +5,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>CronoPro</title>
-  <link rel="manifest" href="manifest.json?v=11">
+  <link rel="manifest" href="manifest.json?v=12">
   <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="CronoPro">
-  <link rel="apple-touch-icon" href="icon-512.png?v=11">
+  <link rel="apple-touch-icon" href="icon-512.png?v=12">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     body { font-family: 'Segoe UI', sans-serif; background: #000; color: #fff; margin: 0; padding: 8px 10px; height: 100vh; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
@@ -44,7 +43,7 @@
     .stats-row { display: grid; grid-template-columns: 1fr 1fr; background: #111; border: 1px solid #333; border-radius: 10px; padding: 6px 8px; margin-bottom: 8px; }
     .stat-box { text-align: center; } .stat-label { font-size: 10px; color: #aaa; text-transform: uppercase; } .stat-val { font-size: 17px; font-weight: bold; font-family: monospace; }
     .action-grid, .rival-action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 8px; }
-   .btn { width: 100%; border-radius: 20px; color: #fff; font-weight: 900; text-transform: uppercase; border: none; cursor: pointer; position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    .btn { width: 100%; border-radius: 20px; color: #fff; font-weight: 900; text-transform: uppercase; border: none; cursor: pointer; position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
     .split-btn { height: 112px; font-size: 31px; background: #2979ff; box-shadow: 0 5px 0 #1565c0; }
     .lap-btn { height: 112px; font-size: 42px; background: #d50000; box-shadow: 0 5px 0 #b71c1c; }
     .r-split-giant { height: 112px; font-size: 25px; background: #1976d2; box-shadow: 0 5px 0 #0d47a1; }
@@ -85,7 +84,6 @@
     .btn-analisi-paddock i { font-size: 1.25rem; }
 
     .btn-logout { position: absolute; top: 12px; right: 12px; background: #333; color: #ff5252; border: 1px solid #ff5252; border-radius: 10px; padding: 6px 10px; font-size: 11px; font-weight: bold; cursor: pointer; }
-.btn-archivio-top { position: fixed; top: 10px; left: 10px; z-index: 4000; background: #1c1c1c; color: #ffeb3b; border: 1px solid #444; border-radius: 10px; height: 34px; padding: 0 10px; font-weight: 900; font-size: 11px; display: flex; align-items: center; gap: 5px; cursor: pointer; text-transform: uppercase; }
 
     /* ===================================================================== */
     /* 📊 SCHERMATA ANALISI MOBILE & CONFRONTO TURNI A vs B                  */
@@ -124,13 +122,16 @@
     .an-sec-table td { padding: 5px 3px; text-align: center; border-bottom: 1px solid #1c1c1c; font-weight: bold; }
     .an-sec-table tr:last-child td { border-bottom: none; }
 
+    /* 📋 LISTA GIRI CON CONFRONTO A e B FIANCO A FIANCO */
     .an-lap-list { display: flex; flex-direction: column; gap: 5px; padding-bottom: 18px; }
-    .an-lap-item { background: #121212; border: 1px solid #2a2a2a; border-radius: 10px; padding: 7px 10px; cursor: pointer; }
+    .an-lap-item { background: #121212; border: 1px solid #2a2a2a; border-radius: 10px; padding: 7px 9px; cursor: pointer; }
     .an-lap-item.best-lap-row { border-color: #00e676; background: #0b1c12; }
-    .an-lap-main { display: flex; justify-content: space-between; align-items: center; font-family: monospace; }
+    .an-lap-main { display: flex; justify-content: space-between; align-items: center; font-family: monospace; gap: 6px; }
+    .an-lap-times-pair { display: flex; align-items: baseline; gap: 7px; flex-wrap: nowrap; }
     .an-lap-num { font-size: 12px; font-weight: 900; color: #aaa; }
-    .an-lap-time { font-size: 16px; font-weight: 900; color: #fff; }
-    .an-lap-gap { font-size: 12px; font-weight: 900; text-align: right; }
+    .an-lap-time { font-size: 15px; font-weight: 900; color: #fff; }
+    .an-lap-time-b { font-size: 13px; font-weight: 900; color: #00e5ff; opacity: 0.9; }
+    .an-lap-gap { font-size: 11px; font-weight: 900; text-align: right; white-space: nowrap; }
     .an-lap-vs-b { display: block; font-size: 10px; font-weight: 900; margin-top: 1px; }
     .an-lap-badge { font-size: 9px; padding: 2px 5px; border-radius: 5px; background: #222; color: #aaa; font-weight: 900; margin-left: 5px; }
     .an-lap-splits { display: none; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #333; grid-template-columns: repeat(4, 1fr); gap: 4px; font-family: monospace; font-size: 11px; }
@@ -198,10 +199,10 @@
     <div class="an-filters-3">
       <div class="an-filter-box highlight-box">
         <label>Fonte Dati</label>
-        <select id="an-fonte-select" onchange="onCambioFiltroAnalisi('fonte')">
+        <select id="an-fonte-select" onchange="onCambioFonteAnalisi()">
           <option value="LIVE">LIVE</option>
-          <option value="ARCHIVIO">ARCHIVIO</option>
-          <option value="__ALL__">TUTTI</option>
+          <option value="ARCHIVIO">ARCHIVIO 🔒</option>
+          <option value="__ALL__">TUTTI 🔒</option>
         </select>
       </div>
       <div class="an-filter-box">
@@ -291,16 +292,13 @@
     </div>
 
     <div class="an-section-header" style="padding: 0 2px;">
-      <span>Elenco Giri (Tocca un giro per gli Split)</span>
+      <span>Elenco Giri (A | B affiancati • Tocca per Split)</span>
       <span id="an-source-badge" style="color:#888; font-size:10px;">--</span>
     </div>
     <div class="an-lap-list" id="an-lap-list"></div>
   </div>
 
   <!-- INTERFACCIA CRONOMETRO -->
-  <button class="btn-archivio-top" onclick="apriArchivioProtetto()">
-    <i class="fa-solid fa-lock"></i> ARCHIVIO
-  </button>
   <div class="display">
     <div id="lap-counter">GIRO 0</div>
     <div id="sub-info">PRONTO</div>
@@ -356,8 +354,6 @@
     <button class="btn home-btn" onclick="press('Home')"><i class="fa-solid fa-house"></i> HOME</button> <button class="btn stop-btn" onclick="press('Stop')">STOP</button> <button class="btn reset-btn" onclick="press('Reset')">RESET</button>
   </div>
 
- 
-
   <script>
     const MASTER_URL = "https://script.google.com/macros/s/AKfycbw2POXGLhrmEgZ0Q8nBW6MC56pudFZNvGsGDwZjmPZovnNkIo0tyCWbcC4V8yCcokBO/exec";
     const QUEUE_KEY = "cronopro_offline_queue";
@@ -370,44 +366,44 @@
     let lapHistory = [];
     let isSyncing = false;
     let analisiDataset = [];
+    let archivioSbloccato = false;
     let bestDayMs = 0;
     let bestDayFlashTimer = null;
-// 🔊 BEEP NATIVO WEB AUDIO API (FUNZIONA SU IOS/SAFARI E OFFLINE)
-let audioCtx = null;
 
-function playBeep(tipo) {
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
+    // 🔊 BEEP NATIVO WEB AUDIO API (FUNZIONA SU IOS/SAFARI E OFFLINE)
+    let audioCtx = null;
 
-    if (!audioCtx) {
-      audioCtx = new AudioContextClass();
+    function playBeep(tipo) {
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        const freq = (tipo === 'Lap1' || tipo === 'RivalLap') ? 1050 : (tipo === 'Split' || tipo === 'RivalSplit' ? 780 : 600);
+        const durata = (tipo === 'Lap1' || tipo === 'RivalLap') ? 0.12 : 0.07;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+        gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durata);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(audioCtx.currentTime);
+        osc.stop(audioCtx.currentTime + durata);
+      } catch (e) {}
     }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
-
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-
-    // Tono più acuto per LAP, più morbido per SPLIT, standard per gli altri tasti
-    const freq = (tipo === 'Lap1' || tipo === 'RivalLap') ? 1050 : (tipo === 'Split' || tipo === 'RivalSplit' ? 780 : 600);
-    const durata = (tipo === 'Lap1' || tipo === 'RivalLap') ? 0.12 : 0.07;
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-
-    gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durata);
-
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-
-    osc.start(audioCtx.currentTime);
-    osc.stop(audioCtx.currentTime + durata);
-  } catch (e) {}
-}
-
 
     function timeStrToMs(str) {
       if (!str) return 0;
@@ -786,6 +782,7 @@ function playBeep(tipo) {
       }
       localStorage.clear();
       codiceScuderiaAttivo = "";
+      archivioSbloccato = false;
       bestDayMs = 0;
       aggiornaBadgeBestGiorno("--:--.---");
       aggiornaBarraSync();
@@ -977,9 +974,9 @@ function playBeep(tipo) {
     }
 
     function press(tipo) {
-     const ora = Date.now();
-playBeep(tipo);
-if (navigator.vibrate) navigator.vibrate(25);
+      const ora = Date.now();
+      playBeep(tipo);
+      if (navigator.vibrate) navigator.vibrate(25);
       let nVocaleText = document.getElementById('nota-vocale-testo').value; 
 
       if (tipo === 'Home') {
@@ -1102,7 +1099,6 @@ if (navigator.vibrate) navigator.vibrate(25);
       let durata = 0, dSplit = 0, display = document.getElementById('main-time'), inter = document.getElementById('intertempo');
       let deltaEl = document.getElementById('lap-delta');
       
-      // 🏎️ GESTIONE COLORI INTELLIGENTI + BARRETTE S1-S8 + DELTA CUMULATIVO LIVE
       if (tipo === 'Split') {
         if (resetBarsTimer) { resetSectorBars(); }
         splitCount++;
@@ -1185,668 +1181,4 @@ if (navigator.vibrate) navigator.vibrate(25);
         lapCount++;
         document.getElementById('lap-counter').innerText = "GIRO " + lapCount;
         
-        let bestLap = localRecords['LAP'] || 999999999;
-        if (durata <= bestLap) {
-          display.style.color = "#00e676";
-          localRecords['LAP'] = durata;
-          bestLapCum = Object.assign({}, currentLapCum);
-        } else if (durata <= (bestLap + 100)) {
-          display.style.color = "#ffffff";
-        } else {
-          display.style.color = "#ff9100";
-        }
-        currentLapCum = {};
-
-        // 🏆 AGGIORNA SUBITO IL BEST DELLA GIORNATA SE BATTUTO (ANCHE OFFLINE)
-        let pilotaAttivo = document.getElementById('pilota').value.toUpperCase().trim();
-        if (durata >= 1000 && (bestDayMs === 0 || durata < bestDayMs)) {
-          bestDayMs = durata;
-          let fmtDay = msToTime(durata);
-          aggiornaBadgeBestGiorno(fmtDay, true);
-          localStorage.setItem('saved_dayBest_' + codiceScuderiaAttivo + '_' + pilotaAttivo, fmtDay);
-        }
-        
-        inviaOAccodaDato({
-          action: "registraDato",
-          tipo: 'Lap1',
-          colSplit: splitCount,
-          durataMs: durata,
-          durataSplitMs: dSplit,
-          pilota: document.getElementById('pilota').value,
-          sessione: document.getElementById('sessione').value,
-          categoria: varCategory,
-          circuito: varTrack,
-          meccanico: varMechanic,
-          notaVocale: nVocaleText,
-          codiceScuderia: codiceScuderiaAttivo
-        }, (data) => {
-          if (data.miglior) document.getElementById('best-val').innerText = data.miglior;
-          if (data.ideal) document.getElementById('ideal-val').innerText = data.ideal;
-          if (data.bestDay && data.bestDay !== "--:--.---") {
-            let srvDayMs = timeStrToMs(data.bestDay);
-            if (srvDayMs > 0 && (bestDayMs === 0 || srvDayMs <= bestDayMs)) {
-              bestDayMs = srvDayMs;
-              aggiornaBadgeBestGiorno(data.bestDay);
-              localStorage.setItem('saved_dayBest_' + codiceScuderiaAttivo + '_' + pilotaAttivo, data.bestDay);
-            }
-          }
-        });
-
-        splitCount = 0; 
-        return;
-      }
-    }
-
-    function comandoFoglioRemoto(azione) {
-      if (!codiceScuderiaAttivo) return alert("Codice scuderia non attivo!");
-      let msgConferma = "";
-      if (azione === 'salvaFoglioTeam') {
-        msgConferma = "Vuoi SALVARE tutti i giri del foglio team nell'Archivio Generale?";
-      } else if (azione === 'salvaECancellaFoglioTeam') {
-        msgConferma = "Vuoi SALVARE tutti i giri nell'Archivio Generale e subito dopo PULIRE la schermata CRONOMETRO?";
-      } else {
-        msgConferma = "ATTENZIONE: Vuoi CANCELLARE tutti i giri dalla schermata CRONOMETRO senza salvarli?";
-      }
-
-      if (!confirm(msgConferma)) return;
-
-      let subEl = document.getElementById('sub-info');
-      if (subEl) subEl.innerText = navigator.onLine ? "ESECUZIONE SUL FOGLIO..." : "ACCODATO OFFLINE";
-
-      inviaOAccodaDato({
-        action: azione,
-        codiceScuderia: codiceScuderiaAttivo
-      }, (data) => {
-        if (data && data.message) {
-          alert(data.message);
-          if (subEl) subEl.innerText = data.message.split("\n")[0];
-        }
-      });
-    }
-
-    /* ===================================================================== */
-    /* 📊 LOGICA ANALISI TELEMETRIA CON FILTRI A CASCATA & CONFRONTO A vs B  */
-    /* ===================================================================== */
-    function estraiGiornoData(rawData) {
-      if (!rawData) return "SENZA DATA";
-      let primoPezzo = String(rawData).trim().split(" ")[0];
-      if (!primoPezzo) return "SENZA DATA";
-      if (/^\d{4}-\d{2}-\d{2}$/.test(primoPezzo)) {
-        let p = primoPezzo.split("-");
-        return p[2] + "/" + p[1] + "/" + p[0];
-      }
-      return primoPezzo;
-    }
-
-    function confrontaDateDesc(a, b) {
-      if (a === b) return 0;
-      if (a === "SENZA DATA") return 1;
-      if (b === "SENZA DATA") return -1;
-      const toNum = (str) => {
-        let parts = str.split("/");
-        if (parts.length === 3) {
-          return (parseInt(parts[2], 10) || 0) * 10000 + (parseInt(parts[1], 10) || 0) * 100 + (parseInt(parts[0], 10) || 0);
-        }
-        return 0;
-      };
-      return toNum(b) - toNum(a);
-    }
-
-    function normalizzaDatasetAnalisi(rawList) {
-      return (rawList || []).map(g => ({
-        fonte: String(g.fonte || "LIVE").toUpperCase().trim(),
-        data: String(g.data || "").trim(),
-        dataGiorno: estraiGiornoData(g.data),
-        pilota: String(g.pilota || "").toUpperCase().trim(),
-        sessione: String(g.sessione || "P1").toUpperCase().trim(),
-        categoria: String(g.categoria || "GENERALE").toUpperCase().trim() || "GENERALE",
-        pista: String(g.pista || "PISTA").toUpperCase().trim() || "PISTA",
-        meccanico: String(g.meccanico || "").toUpperCase().trim(),
-        nota: String(g.nota || "").trim(),
-        lapMs: Number(g.lapMs) || 0,
-        splits: Array.isArray(g.splits) ? g.splits : [0, 0, 0, 0, 0, 0, 0, 0]
-      })).filter(g => g.pilota && g.lapMs > 0);
-    }
-    async function apriArchivioProtetto() {
-      if (!codiceScuderiaAttivo) return alert("Effettua prima l'accesso con il Codice Scuderia!");
-      if (!navigator.onLine) return alert("Serve connessione internet per verificare il codice Archivio.");
-
-      const pin = prompt("Inserisci il codice Archivio Generale:");
-      if (pin === null) return;
-
-      try {
-        const res = await fetch(MASTER_URL, {
-          method: "POST",
-          body: JSON.stringify({
-            action: "verificaPinArchivio",
-            codiceScuderia: codiceScuderiaAttivo,
-            pin: pin.trim()
-          })
-        });
-        const out = await res.json();
-        if (out.status === "ok") {
-          apriAnalisiOverlay(); // Apre subito la schermata ANALISI già presente nella tua app!
-        } else {
-          alert("⛔ Codice errato! Accesso all'Archivio negato.");
-        }
-      } catch (e) {
-        alert("Errore di connessione. Impossibile verificare il codice.");
-      }
-    }
-
-    function apriAnalisiOverlay() {
-      if (!codiceScuderiaAttivo) return alert("Effettua prima l'accesso con il Codice Scuderia!");
-      document.getElementById('mechanic-overlay').style.display = 'none';
-      document.getElementById('analysis-overlay').style.display = 'flex';
-      caricaDatiAnalisi(false);
-    }
-
-    function chiudiAnalisiOverlay() {
-      document.getElementById('analysis-overlay').style.display = 'none';
-      document.getElementById('mechanic-overlay').style.display = 'flex';
-    }
-
-    function caricaDatiAnalisi(forzaRete = false) {
-      const syncLabel = document.getElementById('an-sync-label');
-      const cacheKey = 'cronopro_analisi_cache_' + codiceScuderiaAttivo;
-
-      const cachedRaw = localStorage.getItem(cacheKey);
-      if (cachedRaw && !forzaRete) {
-        try {
-          const parsed = JSON.parse(cachedRaw);
-          analisiDataset = normalizzaDatasetAnalisi(parsed.giri);
-          syncLabel.innerText = "CACHE (" + (parsed.aggiornato || "--:--") + ")";
-          onCambioFiltroAnalisi('init');
-        } catch (e) {}
-      }
-
-      if (!navigator.onLine) {
-        syncLabel.innerText = "OFFLINE (DATI LOCALI)";
-        if (analisiDataset.length === 0) {
-          document.getElementById('an-lap-list').innerHTML = '<div style="text-align:center; color:#ff9100; padding:20px; font-weight:bold;">Nessun dato in cache e nessuna rete disponibile.</div>';
-        }
-        return;
-      }
-
-      syncLabel.innerText = "AGGIORNAMENTO...";
-      fetch(MASTER_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "getAnalisiSessione", codiceScuderia: codiceScuderiaAttivo })
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data.error) {
-          syncLabel.innerText = "ERRORE: " + data.error;
-          return;
-        }
-        analisiDataset = normalizzaDatasetAnalisi(data.giri);
-        localStorage.setItem(cacheKey, JSON.stringify({ aggiornato: data.aggiornato, giri: analisiDataset }));
-        syncLabel.innerText = "LIVE AGGIORNATO " + (data.aggiornato || "");
-        onCambioFiltroAnalisi(forzaRete ? 'refresh' : 'init');
-      })
-      .catch(() => {
-        syncLabel.innerText = "OFFLINE (CACHE)";
-      });
-    }
-
-    function onCambioFiltroAnalisi(trigger) {
-      const fonteSel = document.getElementById('an-fonte-select');
-      const catSel = document.getElementById('an-cat-select');
-      const trackSel = document.getElementById('an-track-select');
-      const dateSel = document.getElementById('an-date-select');
-      const drvSel = document.getElementById('an-driver-select');
-      const sessASel = document.getElementById('an-sess-a-select');
-      const sessBSel = document.getElementById('an-sess-b-select');
-
-      if (analisiDataset.length === 0) {
-        catSel.innerHTML = '<option value="__ALL__">TUTTE</option>';
-        trackSel.innerHTML = '<option value="__ALL__">TUTTE</option>';
-        dateSel.innerHTML = '<option value="__ALL__">TUTTE</option>';
-        drvSel.innerHTML = '<option value="">NESSUNO</option>';
-        sessASel.innerHTML = '<option value="">--</option>';
-        sessBSel.innerHTML = '<option value="">NESSUNO</option>';
-        document.getElementById('an-lap-list').innerHTML = '<div style="text-align:center; color:#888; padding:20px;">Nessun giro registrato su CRONOMETRO o ARCHIVIO.</div>';
-        return;
-      }
-
-     if (trigger === 'init') {
-  fonteSel.value = "__ALL__";
-}
-      const fonteVal = fonteSel.value;
-      const step1 = analisiDataset.filter(g => fonteVal === "__ALL__" || g.fonte === fonteVal);
-
-      const prevCat = catSel.value;
-      const paddockCat = (document.getElementById('category-select').value || localStorage.getItem('saved_category') || "").toUpperCase().trim();
-      const catList = [...new Set(step1.map(g => g.categoria))].sort();
-      catSel.innerHTML = "";
-      catList.forEach(c => catSel.add(new Option(c, c)));
-      catSel.add(new Option("TUTTE", "__ALL__"));
-
-      if (trigger !== 'init' && prevCat && [...catSel.options].some(o => o.value === prevCat)) {
-        catSel.value = prevCat;
-      } else if (paddockCat && catList.indexOf(paddockCat) !== -1) {
-        catSel.value = paddockCat;
-      } else if (catList.length > 0) {
-        catSel.value = catList[0];
-      } else {
-        catSel.value = "__ALL__";
-      }
-      const catVal = catSel.value;
-      const step2 = step1.filter(g => catVal === "__ALL__" || g.categoria === catVal);
-
-      const prevTrack = trackSel.value;
-      const paddockTrack = (document.getElementById('track-select').value || localStorage.getItem('saved_track') || "").toUpperCase().trim();
-      const trackList = [...new Set(step2.map(g => g.pista))].sort();
-      trackSel.innerHTML = "";
-      trackList.forEach(t => trackSel.add(new Option(t, t)));
-      trackSel.add(new Option("TUTTE", "__ALL__"));
-
-      if (trigger !== 'init' && trigger !== 'fonte' && trigger !== 'cat' && prevTrack && [...trackSel.options].some(o => o.value === prevTrack)) {
-        trackSel.value = prevTrack;
-      } else if (paddockTrack && trackList.indexOf(paddockTrack) !== -1) {
-        trackSel.value = paddockTrack;
-      } else if (trackList.length > 0) {
-        trackSel.value = trackList[0];
-      } else {
-        trackSel.value = "__ALL__";
-      }
-      const trackVal = trackSel.value;
-      const step3 = step2.filter(g => trackVal === "__ALL__" || g.pista === trackVal);
-
-      const prevDate = dateSel.value;
-      const dateList = [...new Set(step3.map(g => g.dataGiorno))].sort(confrontaDateDesc);
-      dateSel.innerHTML = "";
-      dateList.forEach(d => dateSel.add(new Option(d, d)));
-      dateSel.add(new Option("TUTTE LE DATE", "__ALL__"));
-
-      if ((trigger === 'date' || trigger === 'driver' || trigger === 'refresh') && prevDate && [...dateSel.options].some(o => o.value === prevDate)) {
-        dateSel.value = prevDate;
-      } else if (dateList.length > 0) {
-        dateSel.value = dateList[0];
-      } else {
-        dateSel.value = "__ALL__";
-      }
-      const dateVal = dateSel.value;
-      const step4 = step3.filter(g => dateVal === "__ALL__" || g.dataGiorno === dateVal);
-
-      const prevDrv = drvSel.value;
-      const paddockDrv = (document.getElementById('driver-select').value || localStorage.getItem('saved_driver') || "").toUpperCase().trim();
-      const drvList = [...new Set(step4.map(g => g.pilota))].sort();
-      drvSel.innerHTML = "";
-      drvList.forEach(p => drvSel.add(new Option(p, p)));
-
-      if (prevDrv && drvList.indexOf(prevDrv) !== -1) {
-        drvSel.value = prevDrv;
-      } else if (paddockDrv && drvList.indexOf(paddockDrv) !== -1) {
-        drvSel.value = paddockDrv;
-      } else if (drvList.length > 0) {
-        drvSel.value = drvList[0];
-      }
-      const pilotaVal = drvSel.value;
-      const step5 = step4.filter(g => g.pilota === pilotaVal);
-
-      const prevA = sessASel.value;
-      const prevB = sessBSel.value;
-      const paddockSess = (document.getElementById('session-select').value || localStorage.getItem('saved_session') || "").toUpperCase().trim();
-
-      const sessioniGiorno = [...new Set(step5.map(g => g.sessione))];
-      sessASel.innerHTML = "";
-      sessioniGiorno.forEach(s => sessASel.add(new Option(s, s)));
-      if (sessioniGiorno.length > 1) {
-        sessASel.add(new Option("TUTTE", "__ALL__"));
-      }
-
-      if (prevA && [...sessASel.options].some(o => o.value === prevA)) {
-        sessASel.value = prevA;
-      } else if (paddockSess && sessioniGiorno.indexOf(paddockSess) !== -1) {
-        sessASel.value = paddockSess;
-      } else if (sessioniGiorno.length > 0) {
-        sessASel.value = sessioniGiorno[sessioniGiorno.length - 1];
-      }
-
-      sessBSel.innerHTML = '<option value="">NESSUNO</option>';
-      sessioniGiorno.forEach(s => {
-        sessBSel.add(new Option(s, s));
-      });
-
-      if (dateVal !== "__ALL__") {
-        const altriTurniAltreDate = [];
-        const vistiAltri = {};
-        analisiDataset.forEach(g => {
-          if (g.pilota === pilotaVal &&
-              (catVal === "__ALL__" || g.categoria === catVal) &&
-              (trackVal === "__ALL__" || g.pista === trackVal) &&
-              g.dataGiorno !== dateVal) {
-            let key = g.sessione + "||" + g.dataGiorno;
-            if (!vistiAltri[key]) {
-              vistiAltri[key] = true;
-              altriTurniAltreDate.push({ val: key, label: g.sessione + " (" + g.dataGiorno + ")", dataGiorno: g.dataGiorno });
-            }
-          }
-        });
-        altriTurniAltreDate.sort((a, b) => confrontaDateDesc(a.dataGiorno, b.dataGiorno));
-        altriTurniAltreDate.forEach(item => {
-          sessBSel.add(new Option(item.label, item.val));
-        });
-      }
-
-      if (prevB && [...sessBSel.options].some(o => o.value === prevB)) {
-        sessBSel.value = prevB;
-      }
-
-      renderizzaAnalisi();
-    }
-
-    function calcolaMetricheTurno(giri) {
-      if (!giri || giri.length === 0) return null;
-      let bestMs = Infinity;
-      let bestSplit = [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity, Infinity, Infinity];
-      let sumMs = 0;
-      let noteSet = [];
-      let metaSet = [];
-      let fonti = new Set();
-
-      giri.forEach(g => {
-        if (g.lapMs < bestMs) bestMs = g.lapMs;
-        sumMs += g.lapMs;
-        if (g.fonte) fonti.add(g.fonte);
-        for (let i = 0; i < 8; i++) {
-          if (g.splits[i] > 0 && g.splits[i] < bestSplit[i]) {
-            bestSplit[i] = g.splits[i];
-          }
-        }
-        if (g.nota && noteSet.indexOf(g.nota) === -1) noteSet.push(g.nota);
-        let metaStr = [g.dataGiorno, g.pista, g.categoria, g.meccanico ? "MEC: " + g.meccanico : ""].filter(Boolean).join(" • ");
-        if (metaStr && metaSet.indexOf(metaStr) === -1) metaSet.push(metaStr);
-      });
-
-      let idealMs = 0;
-      let hasSplits = false;
-      for (let i = 0; i < 8; i++) {
-        if (bestSplit[i] < Infinity) {
-          idealMs += bestSplit[i];
-          hasSplits = true;
-        }
-      }
-      if (!hasSplits || idealMs <= 0) idealMs = bestMs;
-
-      let avgMs = Math.round(sumMs / giri.length);
-      let variance = giri.reduce((acc, g) => acc + Math.pow(g.lapMs - avgMs, 2), 0) / giri.length;
-      let stdDevMs = Math.round(Math.sqrt(variance));
-
-      return {
-        giri: giri,
-        count: giri.length,
-        bestMs: bestMs,
-        idealMs: idealMs,
-        gapIdealMs: Math.max(0, bestMs - idealMs),
-        avgMs: avgMs,
-        stdDevMs: stdDevMs,
-        bestSplit: bestSplit,
-        note: noteSet,
-        meta: metaSet,
-        fonti: [...fonti].join("+")
-      };
-    }
-
-    function renderizzaAnalisi() {
-      const fonteVal = document.getElementById('an-fonte-select').value;
-      const catVal = document.getElementById('an-cat-select').value;
-      const trackVal = document.getElementById('an-track-select').value;
-      const dateVal = document.getElementById('an-date-select').value;
-      const pilota = document.getElementById('an-driver-select').value;
-      const sessA = document.getElementById('an-sess-a-select').value;
-      const sessB = document.getElementById('an-sess-b-select').value;
-
-      const giriA = analisiDataset.filter(g =>
-        (fonteVal === "__ALL__" || g.fonte === fonteVal) &&
-        (catVal === "__ALL__" || g.categoria === catVal) &&
-        (trackVal === "__ALL__" || g.pista === trackVal) &&
-        (dateVal === "__ALL__" || g.dataGiorno === dateVal) &&
-        g.pilota === pilota &&
-        (sessA === "__ALL__" || g.sessione === sessA)
-      );
-
-      let giriB = [];
-      let sessBLabel = sessB;
-      if (sessB) {
-        if (sessB.indexOf("||") !== -1) {
-          let parts = sessB.split("||");
-          let sBName = parts[0];
-          let sBDate = parts[1];
-          sessBLabel = sBName + " (" + sBDate + ")";
-          giriB = analisiDataset.filter(g =>
-            (catVal === "__ALL__" || g.categoria === catVal) &&
-            (trackVal === "__ALL__" || g.pista === trackVal) &&
-            g.dataGiorno === sBDate &&
-            g.pilota === pilota &&
-            g.sessione === sBName
-          );
-        } else {
-          giriB = analisiDataset.filter(g =>
-            (fonteVal === "__ALL__" || g.fonte === fonteVal) &&
-            (catVal === "__ALL__" || g.categoria === catVal) &&
-            (trackVal === "__ALL__" || g.pista === trackVal) &&
-            (dateVal === "__ALL__" || g.dataGiorno === dateVal) &&
-            g.pilota === pilota &&
-            g.sessione === sessB
-          );
-        }
-      }
-
-      const mA = calcolaMetricheTurno(giriA);
-      const mB = calcolaMetricheTurno(giriB);
-
-      if (!mA) {
-        document.getElementById('an-best-val').innerText = "--:--.---";
-        document.getElementById('an-ideal-val').innerText = "--:--.---";
-        document.getElementById('an-gap-ideal-val').innerText = "--.---";
-        document.getElementById('an-avg-val').innerText = "--:--.---";
-        document.getElementById('an-laps-count').innerText = "0 GIRI";
-        document.getElementById('an-consistency-val').innerText = "COSTANZA: --";
-        document.getElementById('an-chart-svg').innerHTML = "";
-        document.getElementById('an-lap-list').innerHTML = '<div style="text-align:center; color:#888; padding:20px;">Nessun giro trovato per i filtri selezionati.</div>';
-        return;
-      }
-
-      document.getElementById('an-best-val').innerText = msToTime(mA.bestMs);
-      document.getElementById('an-ideal-val').innerText = msToTime(mA.idealMs);
-      document.getElementById('an-gap-ideal-val').innerText = "+" + formatDelta(mA.gapIdealMs).replace("+", "");
-      document.getElementById('an-laps-count').innerText = mA.count + (mA.count === 1 ? " GIRO" : " GIRI");
-      document.getElementById('an-avg-val').innerText = msToTime(mA.avgMs);
-      document.getElementById('an-consistency-val').innerText = "SCARTO MEDIO: ±" + (mA.stdDevMs / 1000).toFixed(3) + "s";
-      document.getElementById('an-source-badge').innerText = mA.fonti;
-
-      const bestDeltaEl = document.getElementById('an-best-delta');
-      const idealDeltaEl = document.getElementById('an-ideal-delta');
-      if (mB) {
-        const dBest = mA.bestMs - mB.bestMs;
-        bestDeltaEl.innerText = formatDelta(dBest) + " VS " + sessBLabel;
-        bestDeltaEl.style.color = dBest < 0 ? "#00e676" : (dBest > 0 ? "#ff9100" : "#fff");
-
-        const dIdeal = mA.idealMs - mB.idealMs;
-        idealDeltaEl.innerText = formatDelta(dIdeal) + " VS " + sessBLabel;
-        idealDeltaEl.style.color = dIdeal < 0 ? "#00e676" : (dIdeal > 0 ? "#ff9100" : "#fff");
-      } else {
-        bestDeltaEl.innerText = "CONFRONTO B NON ATTIVO";
-        bestDeltaEl.style.color = "#777";
-        idealDeltaEl.innerText = "SOMMA MIGLIORI SETTORI";
-        idealDeltaEl.style.color = "#777";
-      }
-
-      let noteHtml = "";
-      if (mA.meta.length > 0) {
-        noteHtml += '<div class="an-note-row" style="color:#aaa;"><strong>' + (sessA === "__ALL__" ? "TUTTE" : sessA) + ':</strong> ' + mA.meta.join(" | ") + '</div>';
-      }
-      noteHtml += '<div class="an-note-row"><strong>NOTE A:</strong> ' + (mA.note.length ? mA.note.join(" • ") : "Nessuna nota vocale") + '</div>';
-      if (mB) {
-        noteHtml += '<div class="an-note-row" style="color:#80d8ff; margin-top:3px;"><strong>NOTE B (' + sessBLabel + '):</strong> ' + (mB.note.length ? mB.note.join(" • ") : "Nessuna nota vocale") + '</div>';
-      }
-      document.getElementById('an-notes-content').innerHTML = noteHtml;
-
-      const thB = document.getElementById('an-th-b');
-      const thDelta = document.getElementById('an-th-delta');
-      const secBadge = document.getElementById('an-sec-compare-badge');
-      thB.style.display = mB ? "" : "none";
-      thDelta.style.display = mB ? "" : "none";
-      if (mB) {
-        thB.innerText = sessBLabel;
-        secBadge.innerText = (sessA === "__ALL__" ? "TUTTE" : sessA) + " VS " + sessBLabel;
-        secBadge.style.color = "#ffeb3b";
-      } else {
-        secBadge.innerText = "TURNO SINGOLO";
-        secBadge.style.color = "#888";
-      }
-
-      let tbodyHtml = "";
-      let activeSectors = 0;
-      for (let s = 0; s < 8; s++) {
-        const sA = mA.bestSplit[s] < Infinity ? mA.bestSplit[s] : 0;
-        const sB = (mB && mB.bestSplit[s] < Infinity) ? mB.bestSplit[s] : 0;
-        if (sA === 0 && sB === 0) continue;
-        activeSectors++;
-
-        let row = '<tr><td style="color:#00e5ff;">S' + (s + 1) + '</td>';
-        row += '<td style="color:#fff;">' + (sA > 0 ? msToTime(sA) : "--:--.---") + '</td>';
-        if (mB) {
-          row += '<td style="color:#bbb;">' + (sB > 0 ? msToTime(sB) : "--:--.---") + '</td>';
-          if (sA > 0 && sB > 0) {
-            const diffS = sA - sB;
-            const colS = diffS < 0 ? "#00e676" : (diffS > 0 ? "#ff9100" : "#ffffff");
-            row += '<td style="color:' + colS + ';">' + formatDelta(diffS) + '</td>';
-          } else {
-            row += '<td style="color:#666;">--</td>';
-          }
-        }
-        row += '</tr>';
-        tbodyHtml += row;
-      }
-      if (activeSectors === 0) {
-        tbodyHtml = '<tr><td colspan="4" style="color:#777; padding:8px;">Nessun intertempo registrato (solo tempi sul giro).</td></tr>';
-      }
-      document.getElementById('an-sec-tbody').innerHTML = tbodyHtml;
-
-      renderizzaGraficoAnalisi(mA, mB, sessA, sessBLabel);
-
-      let listHtml = "";
-      mA.giri.forEach((g, idx) => {
-        const isBest = g.lapMs === mA.bestMs;
-        const diffBest = g.lapMs - mA.bestMs;
-        const gapStr = isBest ? "BEST LAP" : "+" + formatDelta(diffBest).replace("+", "");
-        const gapColor = isBest ? "#00e676" : (diffBest <= 150 ? "#ffffff" : "#ff9100");
-
-        let vsBHtml = "";
-        if (mB && mB.giri[idx]) {
-          const diffGiroB = g.lapMs - mB.giri[idx].lapMs;
-          const colB = diffGiroB < 0 ? "#00e676" : (diffGiroB > 0 ? "#ff9100" : "#00e5ff");
-          vsBHtml = '<span class="an-lap-vs-b" style="color:' + colB + ';">VS G' + (idx + 1) + ' B: ' + formatDelta(diffGiroB) + '</span>';
-        }
-
-        let splitsHtml = "";
-        for (let k = 0; k < 8; k++) {
-          if (g.splits[k] > 0) {
-            splitsHtml += '<div class="an-split-pill"><span>S' + (k + 1) + ':</span> ' + msToTime(g.splits[k]) + '</div>';
-          }
-        }
-        if (!splitsHtml) {
-          splitsHtml = '<div class="an-split-pill" style="grid-column: span 4; color:#888;">Nessun parziale registrato</div>';
-        }
-
-        listHtml +=
-          '<div class="an-lap-item ' + (isBest ? 'best-lap-row' : '') + '" onclick="this.querySelector(\'.an-lap-splits\').classList.toggle(\'open\')">' +
-            '<div class="an-lap-main">' +
-              '<div><span class="an-lap-num">G' + (idx + 1) + '</span><span class="an-lap-badge">' + g.sessione + ' • ' + g.dataGiorno + '</span></div>' +
-              '<div class="an-lap-time" style="color:' + (isBest ? '#00e676' : '#fff') + ';">' + msToTime(g.lapMs) + '</div>' +
-              '<div class="an-lap-gap" style="color:' + gapColor + ';">' + gapStr + vsBHtml + '</div>' +
-            '</div>' +
-            '<div class="an-lap-splits">' + splitsHtml + '</div>' +
-          '</div>';
-      });
-      document.getElementById('an-lap-list').innerHTML = listHtml;
-    }
-
-    function renderizzaGraficoAnalisi(mA, mB, sessA, sessBLabel) {
-      const svg = document.getElementById('an-chart-svg');
-      const legend = document.getElementById('an-chart-legend');
-      const lapsA = mA.giri || [];
-      const lapsB = (mB && mB.giri) ? mB.giri : [];
-
-      if (lapsA.length === 0) {
-        svg.innerHTML = "";
-        return;
-      }
-
-      const allTimes = lapsA.map(g => g.lapMs).concat(lapsB.map(g => g.lapMs));
-      const minMs = Math.min(...allTimes);
-      const maxMs = Math.max(...allTimes);
-      const span = (maxMs - minMs) || 1;
-      const maxLaps = Math.max(lapsA.length, lapsB.length);
-
-      const padX = 16;
-      const padY = 16;
-      const w = 340 - padX * 2;
-      const h = 108 - padY * 2;
-
-      const calcX = (idx) => maxLaps === 1 ? 170 : Number((padX + (idx / (maxLaps - 1)) * w).toFixed(1));
-      const calcY = (ms) => Number(((padY + h) - ((ms - minMs) / span) * h).toFixed(1));
-
-      const ptsA = lapsA.map((g, idx) => ({ x: calcX(idx), y: calcY(g.lapMs), ms: g.lapMs }));
-      const ptsB = lapsB.map((g, idx) => ({ x: calcX(idx), y: calcY(g.lapMs), ms: g.lapMs }));
-
-      let markup = "";
-
-      const yTop = padY;
-      const yBot = padY + h;
-      markup += '<line x1="' + padX + '" y1="' + yTop + '" x2="' + (340 - padX) + '" y2="' + yTop + '" stroke="#1e1e1e" stroke-width="1" stroke-dasharray="3 3" />';
-      markup += '<line x1="' + padX + '" y1="' + yBot + '" x2="' + (340 - padX) + '" y2="' + yBot + '" stroke="#1e1e1e" stroke-width="1" stroke-dasharray="3 3" />';
-      markup += '<text x="' + padX + '" y="10" fill="#666" font-size="8" font-family="monospace" font-weight="bold">MAX ' + msToTime(maxMs) + '</text>';
-      markup += '<text x="' + padX + '" y="104" fill="#00e676" font-size="8" font-family="monospace" font-weight="bold">MIN ' + msToTime(minMs) + '</text>';
-      markup += '<text x="' + (340 - padX) + '" y="104" fill="#666" font-size="8" font-family="monospace" text-anchor="end">G1 → G' + maxLaps + '</text>';
-
-      if (ptsB.length > 0) {
-        if (ptsB.length > 1) {
-          const polyPtsB = ptsB.map(p => p.x + "," + p.y).join(" ");
-          markup += '<polyline fill="none" stroke="#00e5ff" stroke-width="3.4" stroke-dasharray="5 3.5" stroke-opacity="0.95" stroke-linejoin="round" stroke-linecap="round" points="' + polyPtsB + '" />';
-        }
-        ptsB.forEach(p => {
-          const isBestB = p.ms === mB.bestMs;
-          const rB = isBestB ? 5.6 : 4.2;
-          const strokeB = isBestB ? "#ffffff" : "#00363a";
-          const swB = isBestB ? 1.5 : 1.1;
-          markup += '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + rB + '" fill="#00e5ff" stroke="' + strokeB + '" stroke-width="' + swB + '" />';
-        });
-      }
-
-      if (ptsA.length > 1) {
-        const polyPtsA = ptsA.map(p => p.x + "," + p.y).join(" ");
-        markup += '<polyline fill="none" stroke="#ffeb3b" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round" points="' + polyPtsA + '" />';
-      }
-      ptsA.forEach(p => {
-        const isBestA = p.ms === mA.bestMs;
-        const fillA = isBestA ? "#00e676" : "#ffffff";
-        const rA = isBestA ? 4.4 : 2.8;
-        markup += '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + rA + '" fill="' + fillA + '" stroke="#000" stroke-width="1" />';
-      });
-
-      svg.innerHTML = markup;
-
-      if (ptsB.length > 0) {
-        const labelA = sessA === "__ALL__" ? "TUTTE" : sessA;
-        legend.innerHTML = '<span style="color:#ffeb3b;">━ ' + labelA + '</span> &nbsp;|&nbsp; <span style="color:#00e5ff;">┄ ' + sessBLabel + '</span>';
-      } else {
-        legend.innerText = "VERDE = BEST A (" + msToTime(mA.bestMs) + ")";
-        legend.style.color = "#00e676";
-      }
-    }
-
-    function msToTime(s) {
-      let ms = s % 1000; s = (s - ms) / 1000; let secs = s % 60; let mins = (s - secs) / 60;
-      return (mins < 10 ? '0' : '') + mins + ':' + (secs < 10 ? '0' : '') + secs + '.' + (ms < 100 ? (ms < 10 ? '00' : '0') : '') + ms;
-    }
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js?v=11');
-    }
-  </script>
-</body>
-</html>
+        let bestLap = localRecords['LAP'] || 99
